@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -16,6 +16,7 @@ import { QuoteDrawer } from "@/components/layout/QuoteDrawer";
 
 const NAV_SECTIONS = [
   { id: "inicio", label: "Inicio", mobileLabel: "Inicio" },
+  { id: "quienes-somos", label: "Nosotros", mobileLabel: "Quiénes somos" },
   { id: "grupos", label: "Grupos", mobileLabel: "Qué ofrecemos (13 grupos)" },
   { id: "cifras", label: "Cifras", mobileLabel: "Cifras" },
   { id: "marcas", label: "Marcas", mobileLabel: "Marcas (19)" },
@@ -30,22 +31,44 @@ export function SiteHeader() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [hiddenOnScroll, setHiddenOnScroll] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("inicio");
 
+  const lastScrollYRef = useRef(0);
+  const menuLockedRef = useRef(false);
+
   const isCatalog = pathname.startsWith("/catalogo");
+
+  useEffect(() => {
+    menuLockedRef.current = mobileMenuOpen || drawerOpen;
+  }, [mobileMenuOpen, drawerOpen]);
 
   useEffect(() => {
     hydrateQuoteStore();
   }, []);
 
-  // Detectar scroll para compactar la barra flotante y marcar la sección visible
+  // Detectar scroll para compactar, ocultar al bajar, mostrar al subir y marcar la sección visible
   useEffect(() => {
     let rafId: number | null = null;
+    lastScrollYRef.current = window.scrollY;
 
     const updateScrollState = () => {
       rafId = null;
-      const y = window.scrollY;
+      const y = Math.max(0, window.scrollY);
+      const delta = y - lastScrollYRef.current;
+
       setScrolled(y > 24);
+
+      if (menuLockedRef.current || y < 96) {
+        setHiddenOnScroll(false);
+        lastScrollYRef.current = y;
+      } else if (delta > 8) {
+        setHiddenOnScroll(true);
+        lastScrollYRef.current = y;
+      } else if (delta < -6) {
+        setHiddenOnScroll(false);
+        lastScrollYRef.current = y;
+      }
 
       if (pathname !== "/") {
         setActiveSection("");
@@ -94,13 +117,19 @@ export function SiteHeader() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileMenuOpen]);
 
+  const isHidden = hiddenOnScroll && !mobileMenuOpen && !drawerOpen;
+
   return (
     <>
-      <header className="pointer-events-none fixed inset-x-0 top-3 z-40 px-3 sm:top-4 sm:px-6">
+      <header
+        className={`pointer-events-none fixed inset-x-0 top-3 z-40 px-3 transition-all duration-300 ease-out motion-reduce:transition-none sm:top-4 sm:px-6 ${
+          isHidden ? "-translate-y-[140%] opacity-0" : "translate-y-0 opacity-100"
+        }`}
+      >
         <div
-          className={`pointer-events-auto relative mx-auto transition-all duration-300 ease-out ${
-            scrolled ? "max-w-5xl" : "max-w-6xl"
-          }`}
+          className={`relative mx-auto transition-all duration-300 ease-out ${
+            isHidden ? "pointer-events-none" : "pointer-events-auto"
+          } ${scrolled ? "max-w-[1160px]" : "max-w-6xl"}`}
         >
           {/* Cápsula flotante principal con efecto glassmorphism */}
           <div
@@ -141,7 +170,7 @@ export function SiteHeader() {
                   <Link
                     key={item.id}
                     href={item.id === "inicio" ? "/#inicio" : `/#${item.id}`}
-                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-medium transition-all duration-200 xl:px-3.5 ${
+                    className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium transition-all duration-200 xl:px-3 ${
                       isActive
                         ? "bg-white text-[#0F2429] shadow-xs ring-1 ring-teal-950/8"
                         : "text-slate-700 hover:bg-white/65 hover:text-[#1A6B78]"
@@ -169,7 +198,7 @@ export function SiteHeader() {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-teal-950/10 bg-white/75 px-3 text-xs font-semibold text-slate-800 shadow-2xs backdrop-blur-md transition hover:border-[#35A7B4]/50 hover:bg-white hover:text-[#1A6B78] sm:h-10 sm:px-3.5 sm:text-[13px]"
+                className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-teal-950/10 bg-white/75 px-3 text-xs font-semibold text-slate-800 shadow-2xs backdrop-blur-md transition hover:border-[#35A7B4]/50 hover:bg-white hover:text-[#1A6B78] sm:h-10 sm:px-3.5 sm:text-[13px]"
                 aria-label="Abrir lista de cotización"
               >
                 <ClipboardList className="h-4 w-4 text-[#35A7B4]" />
@@ -188,7 +217,7 @@ export function SiteHeader() {
                 href={buildWhatsAppQuoteUrl(quote)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden h-10 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#85AF3D] to-[#6E9B2D] px-4 text-[13px] font-semibold text-white shadow-sm shadow-[#85AF3D]/25 transition hover:brightness-105 sm:inline-flex"
+                className="hidden h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#85AF3D] to-[#6E9B2D] px-4 text-[13px] font-semibold text-white shadow-sm shadow-[#85AF3D]/25 transition hover:brightness-105 sm:inline-flex"
               >
                 <MessageCircle className="h-4 w-4" />
                 WhatsApp

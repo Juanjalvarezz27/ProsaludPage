@@ -40,7 +40,7 @@ const targetState: VialTarget = {
   spinSpeed: 0.08,
   explode: 0,
   capOpen: 0,
-  liquidLevel: 0.62,
+  liquidLevel: 0.92,
   liquidColor: BRAND_COLORS.teal,
   glow: 0.12,
   waveStrength: 0.45,

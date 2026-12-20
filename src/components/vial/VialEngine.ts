@@ -70,16 +70,21 @@ function captureRest(obj: THREE.Object3D | null): RestTransform | null {
 
 function createContactShadowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
+  canvas.width = 256;
   canvas.height = 128;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-    grad.addColorStop(0, "rgba(15, 36, 41, 0.22)");
-    grad.addColorStop(0.55, "rgba(26, 107, 120, 0.09)");
-    grad.addColorStop(1, "rgba(15, 36, 41, 0)");
+    // Sombra elíptica de estudio con núcleo denso de contacto y penumbra suave
+    ctx.save();
+    ctx.scale(1, 0.5);
+    const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 122);
+    grad.addColorStop(0, "rgba(6, 22, 28, 0.46)");
+    grad.addColorStop(0.38, "rgba(8, 30, 38, 0.28)");
+    grad.addColorStop(0.7, "rgba(12, 46, 56, 0.10)");
+    grad.addColorStop(1, "rgba(12, 46, 56, 0)");
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
@@ -264,19 +269,17 @@ export class VialEngine {
     const pivot = new THREE.Group();
     pivot.add(modelScene);
 
-    // Sombra de contacto suave bajo la base del vial para darle peso físico sobre fondo claro
+    // Sombra elíptica de suelo anclada en la escena (sigue al vial sin inclinarse con su rotación)
     this.shadowTexture = createContactShadowTexture();
     const shadowMat = new THREE.MeshBasicMaterial({
       map: this.shadowTexture,
       transparent: true,
       depthWrite: false,
-      opacity: 0.9,
+      opacity: 0.92,
     });
-    const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), shadowMat);
-    contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.set(0, -2.02, 0);
+    const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.92), shadowMat);
     contactShadow.renderOrder = 0;
-    pivot.add(contactShadow);
+    this.scene.add(contactShadow);
 
     this.scene.add(pivot);
 
@@ -347,58 +350,62 @@ export class VialEngine {
       }
     }
 
-    // Líquido vibrante en FrontSide para eliminar parpadeos internos al girar
+    // Líquido saturado y denso en FrontSide, sin textura de paleta ni reflejo blanco que lave su color
     if (liquido) {
       liquido.renderOrder = 2;
       const mat = liquido.material as THREE.MeshPhysicalMaterial;
       if (mat) {
+        mat.map = null;
+        mat.roughnessMap = null;
+        mat.metalnessMap = null;
         mat.transparent = true;
-        mat.opacity = 0.88;
+        mat.opacity = 0.94;
         mat.depthWrite = true;
         mat.side = THREE.FrontSide;
-        mat.roughness = 0.07;
+        mat.roughness = 0.18;
         mat.metalness = 0.02;
-        mat.clearcoat = 0.9;
-        mat.clearcoatRoughness = 0.05;
-        mat.envMapIntensity = 1.25;
+        mat.clearcoat = 0.15;
+        mat.clearcoatRoughness = 0.12;
+        mat.envMapIntensity = 0.35;
         mat.color.copy(this.currentColor);
         mat.emissive.copy(this.currentColor);
-        mat.emissiveIntensity = 0.18;
+        mat.emissiveIntensity = 0.08;
         mat.needsUpdate = true;
         liquidMaterial = mat;
       }
     }
 
-    // Vidrio con borde Fresnel oscuro-clínico para recortarse con nitidez sobre fondo claro
+    // Vidrio cristalino en el centro (no lava el líquido) con borde Fresnel borosilicato nítido
     if (vidrio) {
       const frontMat = vidrio.material as THREE.MeshPhysicalMaterial;
       if (frontMat) {
+        frontMat.map = null;
         frontMat.transparent = true;
-        frontMat.opacity = 0.16;
+        frontMat.opacity = 0.08;
         frontMat.depthWrite = false;
         frontMat.side = THREE.FrontSide;
         frontMat.roughness = 0.05;
-        frontMat.metalness = 0.05;
+        frontMat.metalness = 0.04;
         frontMat.clearcoat = 1;
         frontMat.clearcoatRoughness = 0.03;
-        frontMat.envMapIntensity = 1.9;
-        frontMat.color.set("#8ccad6");
+        frontMat.envMapIntensity = 1.45;
+        frontMat.color.set("#6bb6c4");
 
-        // Refuerzo Fresnel en bordes del borosilicato para visibilidad clara sobre fondo blanco
+        // Refuerzo Fresnel en bordes del borosilicato para visibilidad clara sobre fondos claros y oscuros
         frontMat.onBeforeCompile = (shader) => {
           shader.fragmentShader = shader.fragmentShader.replace(
             "#include <opaque_fragment>",
             `
             float viewDot = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
             float fresnelEdge = pow(1.0 - viewDot, 2.25);
-            vec3 borosilicateEdge = vec3(0.11, 0.36, 0.42);
-            outgoingLight = mix(outgoingLight, borosilicateEdge, fresnelEdge * 0.52) + vec3(0.92, 0.98, 1.0) * pow(fresnelEdge, 3.2) * 0.38;
-            diffuseColor.a = clamp(diffuseColor.a + fresnelEdge * 0.54, 0.0, 0.86);
+            vec3 borosilicateEdge = vec3(0.09, 0.32, 0.38);
+            outgoingLight = mix(outgoingLight, borosilicateEdge, fresnelEdge * 0.56) + vec3(0.92, 0.98, 1.0) * pow(fresnelEdge, 3.2) * 0.34;
+            diffuseColor.a = clamp(diffuseColor.a + fresnelEdge * 0.58, 0.0, 0.86);
             #include <opaque_fragment>
             `
           );
         };
-        frontMat.customProgramCacheKey = () => "vial-borosilicate-fresnel-v1";
+        frontMat.customProgramCacheKey = () => "vial-borosilicate-fresnel-v2";
         frontMat.needsUpdate = true;
         vidrio.renderOrder = 3;
         glassMaterial = frontMat;
@@ -671,9 +678,14 @@ export class VialEngine {
       s.rotZ + cursorTiltZ
     );
 
-    // Sombra de contacto proporcional al ensamblado
+    // Sombra de suelo fija bajo la base del vial que reacciona a la altura de flotación y despiece
     const shadowMat = contactShadow.material as THREE.MeshBasicMaterial;
-    shadowMat.opacity = THREE.MathUtils.lerp(0.88, 0.45, explode);
+    const groundY = worldY - floatY - 2.08 * finalScale;
+    const heightScale = 1 + Math.max(0, floatY) * 0.9 + explode * 0.14;
+    contactShadow.visible = target.visible && !isCatalog;
+    contactShadow.position.set(worldX, groundY, -0.15);
+    contactShadow.scale.set(finalScale * heightScale, finalScale * heightScale, 1);
+    shadowMat.opacity = THREE.MathUtils.lerp(0.95, 0.48, explode) * (1 - Math.max(0, floatY) * 1.6);
 
     // Apertura de tapa compensando el pivote en la boca del vial (y = 3.38)
     if (tapa && rest.tapa) {
@@ -767,12 +779,12 @@ export class VialEngine {
       }
     }
 
-    // Color del líquido y destello sutil
+    // Color del líquido y destello sutil sin lavar tonos oscuros
     const effectiveGlow = THREE.MathUtils.clamp(s.glow + Math.max(0, this.pulseAmount) * 0.7, 0, 1.3);
     if (liquidMaterial) {
       liquidMaterial.color.copy(this.currentColor);
       liquidMaterial.emissive.copy(this.currentColor);
-      liquidMaterial.emissiveIntensity = 0.18 + effectiveGlow * 0.34;
+      liquidMaterial.emissiveIntensity = 0.08 + effectiveGlow * 0.28;
     }
 
     this.accentLight.color.copy(this.currentColor);

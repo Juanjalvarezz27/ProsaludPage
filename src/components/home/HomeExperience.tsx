@@ -5,12 +5,14 @@ import Link from "next/link";
 import {
   ArrowDown,
   ArrowRight,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   ChevronDown,
   Clock,
   FlaskConical,
   Layers,
+  MapPin,
   MessageCircle,
   Package,
   Phone,
@@ -31,6 +33,7 @@ const HERO_WHATSAPP_URL = `https://wa.me/584122230842?text=${encodeURIComponent(
   "Hola ProSalud, quisiera información sobre sus productos."
 )}`;
 const INSTAGRAM_URL = "https://www.instagram.com/prosalud.vzla/";
+const GOOGLE_MAPS_URL = "https://maps.app.goo.gl/bSvUoRPk3cmMiqcM9";
 
 interface FaqItem {
   question: string;
@@ -109,6 +112,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
   const quote = useQuoteStore();
 
   const heroRef = useRef<HTMLElement | null>(null);
+  const aboutRef = useRef<HTMLElement | null>(null);
   const groupsRef = useRef<HTMLElement | null>(null);
   const statsRef = useRef<HTMLElement | null>(null);
   const brandsRef = useRef<HTMLElement | null>(null);
@@ -147,6 +151,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
 
       const sections = [
         { id: "hero", el: heroRef.current },
+        { id: "about", el: aboutRef.current },
         { id: "groups", el: groupsRef.current },
         { id: "stats", el: statsRef.current },
         { id: "brands", el: brandsRef.current },
@@ -191,7 +196,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         setVialTarget({
           mode: "home",
           visible: true,
-          screenX: isDesktop ? lerp(0, -0.14, p) : 0,
+          screenX: isDesktop ? lerp(0, 0.22, p) : 0,
           screenY: isDesktop ? 0.02 : 0.18,
           scale: isDesktop ? 1.16 : 0.82,
           rotX: 0.05,
@@ -200,10 +205,32 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           spinSpeed: 0.08,
           explode: 0,
           capOpen: 0,
-          liquidLevel: 0.62,
+          liquidLevel: 0.92,
           liquidColor: BRAND_COLORS.teal,
           glow: 0.14,
           waveStrength: 0.42,
+        });
+        return;
+      }
+
+      if (currentId === "about") {
+        const p = clamp01(sectionProgress(aboutRef.current));
+        setVialTarget({
+          mode: "home",
+          visible: true,
+          screenX: isDesktop ? 0.48 : 0.48,
+          screenY: isDesktop ? 0.0 : 0.36,
+          scale: isDesktop ? 1.06 : 0.46,
+          rotX: 0.06,
+          rotY: 0.08 + p * 0.55,
+          rotZ: -0.03,
+          spinSpeed: 0.1,
+          explode: 0,
+          capOpen: 0,
+          liquidLevel: 0.94,
+          liquidColor: "#073A46",
+          glow: 0.02,
+          waveStrength: 0.34,
         });
         return;
       }
@@ -235,7 +262,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           spinSpeed: 0.18,
           explode: explodeCurve * 0.95,
           capOpen: 0,
-          liquidLevel: 0.72,
+          liquidLevel: 0.92,
           liquidColor: grp.color,
           glow: 0.16,
           waveStrength: 0.5,
@@ -257,7 +284,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           spinSpeed: 0.2,
           explode: 0,
           capOpen: 0,
-          liquidLevel: lerp(0.12, 1.0, p),
+          liquidLevel: lerp(0.24, 1.0, p),
           liquidColor: p > 0.68 ? BRAND_COLORS.green : BRAND_COLORS.teal,
           glow: p > 0.85 ? 0.32 : 0.1,
           waveStrength: 0.68,
@@ -279,7 +306,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           spinSpeed: 0.12,
           explode: 0,
           capOpen: 0,
-          liquidLevel: 0.86,
+          liquidLevel: 0.95,
           liquidColor: BRAND_COLORS.teal,
           glow: 0.12,
           waveStrength: 0.35,
@@ -306,7 +333,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
             spinSpeed: 0.15,
             explode: 0,
             capOpen: 0.94,
-            liquidLevel: 0.16,
+            liquidLevel: 0.24,
             liquidColor: "#35A7B4",
             glow: 0.05,
             waveStrength: 0.3,
@@ -324,7 +351,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
             spinSpeed: 0.2,
             explode: 0,
             capOpen: 0.82,
-            liquidLevel: 0.94,
+            liquidLevel: 0.96,
             liquidColor: "#4EB5A3",
             glow: 0.18,
             waveStrength: 0.88,
@@ -365,7 +392,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         spinSpeed: 0.16,
         explode: 0,
         capOpen: 0,
-        liquidLevel: 0.82,
+        liquidLevel: 0.95,
         liquidColor: BRAND_COLORS.teal,
         glow: 0.24,
         waveStrength: 0.28,
@@ -408,7 +435,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         screenY: isDesktop ? -0.08 : 0.52,
         scale: isDesktop ? 0.94 : 0.48,
         capOpen: 0.94,
-        liquidLevel: 0.16,
+        liquidLevel: 0.24,
         liquidColor: "#35A7B4",
         glow: 0.05,
         waveStrength: 0.3,
@@ -419,7 +446,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         screenY: isDesktop ? -0.08 : 0.52,
         scale: isDesktop ? 0.96 : 0.48,
         capOpen: 0.82,
-        liquidLevel: 0.94,
+        liquidLevel: 0.96,
         liquidColor: "#4EB5A3",
         glow: 0.18,
         waveStrength: 0.88,
@@ -580,7 +607,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           {/* Señal discreta centrada bajo el vial */}
           <div className="mt-10 flex justify-center lg:absolute lg:inset-x-0 lg:bottom-7 lg:mt-0">
             <a
-              href="#grupos"
+              href="#quienes-somos"
               className="group inline-flex items-center gap-2 text-xs font-medium tracking-[0.18em] uppercase text-teal-200/60 transition hover:text-white"
             >
               <span>Desliza</span>
@@ -590,7 +617,134 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         </div>
       </section>
 
-      {/* 2. QUÉ OFRECEMOS (13 GRUPOS) — Fondo claro luminoso contrastado */}
+      {/* 2. QUIÉNES SOMOS — Rediseño glass claro sobre el fondo pastel degradado actual */}
+      <section
+        id="quienes-somos"
+        ref={aboutRef}
+        className="relative overflow-hidden"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#D4E7E8] via-[#D2E6DC] to-[#D4E6C6]"
+        >
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_58%_54%_at_84%_18%,rgba(26,107,120,0.26),transparent_68%),radial-gradient(ellipse_62%_56%_at_14%_82%,rgba(133,175,61,0.34),transparent_66%),radial-gradient(ellipse_52%_48%_at_72%_84%,rgba(133,175,61,0.24),transparent_68%)]" />
+          {/* Resplandor radial blanco muy suave detrás del frasco para despegarlo del fondo pastel */}
+          <div className="pointer-events-none absolute left-[74%] top-[50%] hidden h-[380px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/45 blur-3xl lg:block" />
+        </div>
+
+        <div className="relative z-20 mx-auto max-w-7xl px-6 py-14 sm:px-8 lg:px-10 lg:py-20">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-center lg:gap-10">
+            <div>
+              <p className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.2em] text-[#0b4f5c] sm:text-[13px]">
+                <span
+                  className="h-[3px] w-8 rounded-full bg-gradient-to-r from-[#2EAAB8] to-[#85B239]"
+                  aria-hidden="true"
+                />
+                ¿Quiénes somos?
+              </p>
+
+              <h2 className="mt-4 text-4xl font-extrabold leading-[1.04] tracking-[-0.028em] text-[#082229] sm:text-5xl xl:text-[3.35rem]">
+                <span className="text-[#1F97A6]">Pro</span>
+                <span className="text-[#77A32E]">Salud</span>, abastecimiento real para tu
+                laboratorio.
+              </h2>
+
+              <p className="mt-6 max-w-[540px] text-base font-normal leading-[1.75] text-[#163840]/80 text-pretty sm:text-[1.0625rem]">
+                Desde <span className="font-semibold text-[#0d7c8c]">Valera, Trujillo</span>,
+                acompañamos el trabajo diario de laboratorios clínicos, consultorios y centros de
+                salud con insumos confiables, variedad real y atención cercana.
+              </p>
+
+              {/* Micro-bento compacto 2 + 1 mostrando las 3 informaciones a la vez */}
+              <div className="mt-7 grid max-w-[640px] grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/75 bg-white/55 p-4 backdrop-blur-md transition-colors hover:bg-white/75">
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full bg-[#0d7c8c]"
+                    />
+                    <h3 className="text-[14.5px] font-bold tracking-tight text-[#082229]">
+                      Reactivos y equipos
+                    </h3>
+                  </div>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.55] text-[#163840]/80 text-pretty">
+                    Reactivos para laboratorios clínicos, pruebas rápidas y ELISA, equipos e
+                    instrumental.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/75 bg-white/55 p-4 backdrop-blur-md transition-colors hover:bg-white/75">
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full bg-[#65a30d]"
+                    />
+                    <h3 className="text-[14.5px] font-bold tracking-tight text-[#082229]">
+                      Insumos y salud
+                    </h3>
+                  </div>
+                  <p className="mt-1.5 text-[13.5px] leading-[1.55] text-[#163840]/80 text-pretty">
+                    Insumos médicos, material descartable y artículos odontológicos para el trabajo
+                    diario.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-3.5 rounded-2xl border border-white/10 bg-gradient-to-r from-[#071D24] via-[#0B2B34] to-[#0E3642] px-5 py-4 text-white shadow-[0_14px_30px_rgba(8,34,41,0.18),inset_0_1px_0_rgba(255,255,255,0.08)] sm:col-span-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4 shrink-0 text-[#a3e635]" aria-hidden="true" />
+                      <h3 className="text-[14.5px] font-bold tracking-tight text-white">
+                        Presencia local
+                      </h3>
+                    </div>
+                    <p className="mt-1 text-[13px] leading-[1.5] text-teal-100/75">
+                      Atención directa y personalizada de 8:00 a.m. a 6:00 p.m.
+                    </p>
+                  </div>
+
+                  <a
+                    href={GOOGLE_MAPS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group inline-flex shrink-0 items-center justify-center gap-1.5 self-start whitespace-nowrap rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-sm transition hover:border-[#a3e635]/60 hover:bg-white/16 sm:self-center"
+                  >
+                    <span>Ver en Maps</span>
+                    <ArrowUpRight
+                      className="h-3.5 w-3.5 text-[#a3e635] transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </a>
+                </div>
+              </div>
+
+              {/* Cierre enfocado en explorar la oferta y comunidad */}
+              <div className="mt-6 flex flex-wrap items-center gap-4">
+                <a
+                  href="#grupos"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#082229] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0f3640]"
+                >
+                  Ver líneas de producto
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+
+                <a
+                  href={INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-semibold text-[#0b4f5c] transition-colors hover:text-[#0284c7]"
+                >
+                  @prosalud.vzla
+                </a>
+              </div>
+            </div>
+
+            {/* Zona derecha reservada para el frasco 3D */}
+            <div aria-hidden="true" className="hidden lg:block" />
+          </div>
+        </div>
+      </section>
+
+      {/* 3. QUÉ OFRECEMOS (13 GRUPOS) — Fondo celeste clínico suave separado de Quiénes somos */}
       <section
         id="grupos"
         ref={groupsRef}
@@ -598,9 +752,9 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 bg-[#F4F9FA]"
+          className="pointer-events-none absolute inset-0 z-0 border-t border-teal-950/8 bg-[#EDF5F7]"
         />
-        <div className="relative z-20 mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
+        <div className="relative z-20 mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
         <div className="lg:pl-[38%]">
           <div className="max-w-xl rounded-2xl bg-white/85 p-1 backdrop-blur-[2px] lg:bg-transparent lg:p-0">
             <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#35A7B4]">
@@ -685,7 +839,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       <section
         id="cifras"
         ref={statsRef}
-        className="relative z-20 mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28"
+        className="relative z-20 mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20"
       >
         <div className="lg:w-[56%]">
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#85AF3D]">
@@ -775,7 +929,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       <section
         id="marcas"
         ref={brandsRef}
-        className="relative z-20 overflow-hidden py-20 lg:py-28"
+        className="relative z-20 overflow-hidden py-14 lg:py-20"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="lg:pl-[38%]">
@@ -830,7 +984,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       <section
         id="como-cotizar"
         ref={stepsRef}
-        className="relative z-20 mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28"
+        className="relative z-20 mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20"
       >
         <div className="lg:w-[56%]">
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#85AF3D]">
@@ -922,7 +1076,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       <section
         id="contacto"
         ref={contactRef}
-        className="relative z-20 mx-auto max-w-7xl px-4 pb-24 pt-16 sm:px-6 lg:px-8 lg:py-28"
+        className="relative z-20 mx-auto max-w-7xl px-4 pb-16 pt-14 sm:px-6 lg:px-8 lg:py-20"
       >
         <div className="lg:w-[56%]">
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#35A7B4]">
