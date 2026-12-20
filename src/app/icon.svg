@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="prosalud-ring" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#85B239" />
+      <stop offset="100%" stop-color="#2EAAB8" />
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="234" fill="#FFFFFF" stroke="url(#prosalud-ring)" stroke-width="28" />
+  <g transform="translate(128 103) scale(2.86)">
+    <polygon points="2,2 44,2 44,20.5 24.5,20.5 24.5,42 2,42" fill="#85B239" />
+    <rect x="4" y="46.5" width="23.5" height="61.5" fill="#2EAAB8" />
+    <path
+      d="M48 5 H56 A38.5 38.5 0 0 1 56 82 H27 V62 H56 A18.5 18.5 0 0 0 56 25 H48 Z"
+      fill="#2EAAB8"
+    />
+  </g>
+</svg>
