@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, type ReadonlyURLSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Check,
@@ -28,12 +28,48 @@ import {
   useQuoteStore,
 } from "@/lib/quote-store";
 
+const QUICK_TYPE_CONFIG: Record<
+  string,
+  { label: string; groupIds: string[]; keyword?: string }
+> = {
+  "pruebas-rapidas": {
+    label: "Pruebas rápidas",
+    groupIds: ["inmunologia", "uroanalisis"],
+    keyword: "rápida",
+  },
+  "pruebas-elisa": {
+    label: "Pruebas ELISA",
+    groupIds: ["inmunologia", "biologia-molecular"],
+  },
+  reactivos: {
+    label: "Reactivos de laboratorio",
+    groupIds: ["quimica-clinica", "hematologia", "coagulacion", "microbiologia", "banco-sangre", "control-calidad"],
+  },
+  equipos: {
+    label: "Equipos",
+    groupIds: ["equipos-diagnostico"],
+  },
+  descartables: {
+    label: "Descartables",
+    groupIds: ["toma-muestra", "material-vidrio", "bioseguridad", "uroanalisis"],
+  },
+};
+
 export function CatalogExperience() {
   const searchParams = useSearchParams();
+  return <CatalogView key={searchParams.toString()} searchParams={searchParams} />;
+}
+
+function CatalogView({ searchParams }: { searchParams: ReadonlyURLSearchParams }) {
+  const initialQuery = searchParams.get("q") ?? "";
   const initialGroup = searchParams.get("grupo") ?? "all";
   const initialBrand = searchParams.get("marca") ?? "all";
+  const initialQuickType = searchParams.get("tipo") ?? "all";
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [selectedQuickType, setSelectedQuickType] = useState<string>(
+    QUICK_TYPE_CONFIG[initialQuickType] ? initialQuickType : "all"
+  );
   const [selectedGroup, setSelectedGroup] = useState<string>(
     GROUP_BY_ID[initialGroup] ? initialGroup : "all"
   );
@@ -54,7 +90,17 @@ export function CatalogExperience() {
 
   const filteredProducts = useMemo(() => {
     const term = query.trim().toLowerCase();
+    const quickCfg =
+      selectedQuickType !== "all" ? QUICK_TYPE_CONFIG[selectedQuickType] : null;
+
     return CATALOG_PRODUCTS.filter((product) => {
+      if (quickCfg) {
+        const inGroup = quickCfg.groupIds.includes(product.groupId);
+        const matchesKeyword = quickCfg.keyword
+          ? product.name.toLowerCase().includes(quickCfg.keyword)
+          : false;
+        if (!inGroup && !matchesKeyword) return false;
+      }
       if (selectedGroup !== "all" && product.groupId !== selectedGroup) return false;
       if (selectedBrand !== "all" && product.brandId !== selectedBrand) return false;
       if (!term) return true;
@@ -68,12 +114,13 @@ export function CatalogExperience() {
         (brand?.name.toLowerCase().includes(term) ?? false)
       );
     });
-  }, [query, selectedGroup, selectedBrand]);
+  }, [query, selectedGroup, selectedBrand, selectedQuickType]);
 
   const clearFilters = () => {
     setQuery("");
     setSelectedGroup("all");
     setSelectedBrand("all");
+    setSelectedQuickType("all");
   };
 
   return (
@@ -200,11 +247,26 @@ export function CatalogExperience() {
       </div>
 
       {/* Resultados */}
-      <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
-        <span>
-          Mostrando <strong className="text-slate-800">{filteredProducts.length}</strong> productos
-        </span>
-        {(query || selectedGroup !== "all" || selectedBrand !== "all") && (
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            Mostrando <strong className="text-slate-800">{filteredProducts.length}</strong> productos
+          </span>
+          {selectedQuickType !== "all" && QUICK_TYPE_CONFIG[selectedQuickType] && (
+            <button
+              type="button"
+              onClick={() => setSelectedQuickType("all")}
+              className="inline-flex items-center gap-1 rounded-full bg-[#E6F5F7] px-2.5 py-0.5 font-semibold text-[#1A6B78]"
+            >
+              {QUICK_TYPE_CONFIG[selectedQuickType].label}
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        {(query ||
+          selectedGroup !== "all" ||
+          selectedBrand !== "all" ||
+          selectedQuickType !== "all") && (
           <button
             type="button"
             onClick={clearFilters}

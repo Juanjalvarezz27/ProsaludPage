@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowDown,
   ArrowRight,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -11,6 +13,7 @@ import {
   Layers,
   MessageCircle,
   Package,
+  Phone,
   Search,
   Sparkles,
 } from "lucide-react";
@@ -27,6 +30,7 @@ import type { HeroCatalogStats } from "@/lib/neon-stats";
 const HERO_WHATSAPP_URL = `https://wa.me/584122230842?text=${encodeURIComponent(
   "Hola ProSalud, quisiera información sobre sus productos."
 )}`;
+const INSTAGRAM_URL = "https://www.instagram.com/prosalud.vzla/";
 
 interface FaqItem {
   question: string;
@@ -179,23 +183,27 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       setBrandsShift((prev) => (Math.abs(prev - pBrands) > 0.005 ? pBrands : prev));
 
       if (currentId === "hero") {
-        const p = clamp01(sectionProgress(heroRef.current));
+        // Progreso real de salida desde scrollY=0 para que en el tope el vial quede en screenX=0 exacto
+        const heroRect = heroRef.current?.getBoundingClientRect();
+        const p = heroRect
+          ? clamp01(-heroRect.top / Math.max(1, heroRect.height * 0.85))
+          : 0;
         setVialTarget({
           mode: "home",
           visible: true,
-          screenX: isDesktop ? lerp(0.45, 0.36, p) : 0,
-          screenY: isDesktop ? -0.02 : lerp(0.46, 0.56, p),
-          scale: isDesktop ? 1.05 : 0.78,
-          rotX: 0.06,
-          rotY: -0.08 + p * 0.35,
-          rotZ: -0.04,
-          spinSpeed: 0.11,
+          screenX: isDesktop ? lerp(0, -0.14, p) : 0,
+          screenY: isDesktop ? 0.02 : 0.18,
+          scale: isDesktop ? 1.16 : 0.82,
+          rotX: 0.05,
+          rotY: p * 0.35,
+          rotZ: -0.02,
+          spinSpeed: 0.08,
           explode: 0,
           capOpen: 0,
-          liquidLevel: 0.64,
+          liquidLevel: 0.62,
           liquidColor: BRAND_COLORS.teal,
-          glow: 0.08,
-          waveStrength: 0.45,
+          glow: 0.14,
+          waveStrength: 0.42,
         });
         return;
       }
@@ -430,93 +438,154 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
     }
   };
 
-  // Valores animados sincronizados con el llenado del vial en Cifras
-  const shownProducts = Math.round(SITE_STATS.totalProducts * Math.max(0.12, statsProgress));
-  const shownBrands = Math.max(1, Math.round(SITE_STATS.totalBrands * Math.max(0.15, statsProgress)));
-  const shownGroups = Math.max(1, Math.round(SITE_STATS.totalGroups * Math.max(0.15, statsProgress)));
+  // Valores reales de Neon sincronizados con el llenado del vial en Cifras
+  const shownProducts = Math.round(heroStats.totalProducts * Math.max(0.12, statsProgress));
+  const shownBrands = Math.max(1, Math.round(heroStats.totalBrands * Math.max(0.15, statsProgress)));
+  const shownGroups = Math.max(
+    1,
+    Math.round(heroStats.totalProductTypes * Math.max(0.15, statsProgress))
+  );
 
   const whatsappUrl = buildWhatsAppQuoteUrl(quote);
 
   return (
     <div>
-      {/* 1. INICIO — Fondo oscuro clínico profundo para contraste total con la sección 2 y el vial 3D */}
+      {/* 1. INICIO — Composición panorámica de lado a lado con protagonismo de marca y vial 3D */}
       <section
         id="inicio"
         ref={heroRef}
         className="relative overflow-hidden"
       >
-        {/* Capa de fondo en z-0 para quedar detrás del canvas 3D (z-10) */}
+        {/* Escenario oscuro petróleo detrás del canvas 3D (z-10) con foco luminoso hacia la derecha */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#071920] via-[#0D2C36] to-[#124350]"
+          className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#06161C] via-[#0B2730] to-[#103B47]"
         >
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_60%_at_76%_50%,rgba(53,167,180,0.28),transparent_70%),radial-gradient(ellipse_45%_45%_at_18%_82%,rgba(133,175,61,0.16),transparent_68%)]" />
-          <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#35A7B4]/45 to-transparent" />
+          {/* Halo dual detrás del frasco: brillo cian superior-izquierdo + brillo verde lima inferior-derecho */}
+          <div className="pointer-events-none absolute left-[45%] top-[24%] h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/20 blur-3xl lg:left-[47%] lg:top-[42%] lg:h-[360px] lg:w-[360px]" />
+          <div className="pointer-events-none absolute left-[55%] top-[34%] h-[240px] w-[240px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-lime-400/15 blur-3xl lg:left-[54%] lg:top-[56%] lg:h-[330px] lg:w-[330px]" />
+          {/* Sombra elíptica oscura suave debajo de la base del frasco */}
+          <div className="pointer-events-none absolute left-1/2 top-[43%] h-10 w-44 -translate-x-1/2 rounded-full bg-black/55 blur-2xl lg:top-[73%] lg:h-12 lg:w-64" />
+          <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#35A7B4]/40 to-transparent" />
         </div>
 
-        <div className="relative z-20 mx-auto flex min-h-svh max-w-7xl items-center px-4 pb-16 pt-[285px] sm:px-6 sm:pt-[310px] lg:px-8 lg:pb-20 lg:pt-28">
-          <div className="w-full lg:w-[54%]">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-teal-100 backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-[#9ED149]" />
-              ProSalud Servicios Integrales · Valera, Trujillo
+        <div className="relative z-20 mx-auto flex min-h-svh w-full max-w-7xl flex-col justify-center px-6 pb-16 pt-28 sm:px-8 lg:px-10 lg:py-24">
+          {/* Rejilla de 3 columnas con proporción ampliada para evitar saltos de línea no deseados */}
+          <div className="grid items-center gap-8 pt-[215px] text-center sm:pt-[240px] lg:grid-cols-[1.3fr_0.85fr_1.15fr] lg:gap-8 lg:pt-0 lg:text-left">
+            {/* Columna izquierda: línea editorial de ubicación y titular bold proporcionado */}
+            <div className="flex flex-col items-center translate-y-0 lg:items-start lg:-translate-y-3">
+              <p className="inline-flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-cyan-200/80">
+                <span className="h-px w-7 bg-gradient-to-r from-cyan-400 to-lime-400" aria-hidden="true" />
+                Desde Valera, Trujillo
+              </p>
+
+              <h1 className="mt-4 text-4xl font-extrabold leading-[1.04] tracking-[-0.025em] text-white sm:text-5xl lg:text-[2.85rem] xl:text-[3.3rem]">
+                <span className="block whitespace-nowrap">Tu laboratorio,</span>
+                <span className="block whitespace-nowrap bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent">
+                  bien abastecido.
+                </span>
+              </h1>
+
+              <ul className="mt-9 flex flex-col items-center gap-2.5 text-sm font-medium text-white/80 lg:items-start">
+                <li className="inline-flex items-center gap-2.5">
+                  <Check className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                  <span>Insumos clínicos</span>
+                </li>
+                <li className="inline-flex items-center gap-2.5">
+                  <Check className="h-4 w-4 shrink-0 text-lime-400" aria-hidden="true" />
+                  <span>Cotización rápida</span>
+                </li>
+                <li className="inline-flex items-center gap-2.5">
+                  <Check className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                  <span>Asesoría directa</span>
+                </li>
+              </ul>
             </div>
 
-            <h1 className="mt-5 text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl lg:leading-[1.06]">
-              Todo para tu{" "}
-              <span className="text-[#56D2DF]">laboratorio clínico</span>, en{" "}
-              <span className="text-[#A3D64E]">un solo lugar</span>.
-            </h1>
+            {/* Columna central reservada para el frasco 3D */}
+            <div aria-hidden="true" className="hidden lg:block" />
 
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-teal-100/85 sm:text-lg">
-              Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable de{" "}
-              <strong className="font-semibold text-white">{heroStats.totalBrands}</strong> marcas.
-              Arma tu lista y pide tu cotización por WhatsApp.
-            </p>
+            {/* Columna derecha abierta con ritmo simétrico a la izquierda: propuesta, CTAs limpios y 3 filas de contacto */}
+            <div className="flex flex-col items-center translate-y-0 lg:items-start lg:translate-y-4">
+              <p className="max-w-[360px] text-base leading-[1.6] text-white/80 sm:text-[1.1rem]">
+                Reactivos, pruebas, equipos y material descartable de{" "}
+                <span className="font-semibold text-[#38bdf8]">respaldo clínico</span>, listos para
+                equipar tu laboratorio.
+              </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3.5">
-              <Link
-                href="/catalogo"
-                className="inline-flex items-center gap-2 rounded-full bg-[#35A7B4] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-black/25 transition hover:bg-[#41B9C7]"
-              >
-                Armar mi cotización
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <a
-                href={HERO_WHATSAPP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-md transition hover:border-[#A3D64E]/60 hover:bg-white/15"
-              >
-                <MessageCircle className="h-4 w-4 text-[#A3D64E]" />
-                Escribir por WhatsApp
-              </a>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start xl:flex-nowrap">
+                <Link
+                  href="/catalogo"
+                  className="group inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-white px-5 text-sm font-bold text-[#06161C] shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:bg-cyan-50 active:scale-[0.98]"
+                >
+                  Ver catálogo
+                  <ArrowRight className="h-4 w-4 text-[#1A6B78] transition-transform duration-200 group-hover:translate-x-0.5" />
+                </Link>
+
+                <a
+                  href={HERO_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[#85AF3D] px-5 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(0,0,0,0.25)] transition hover:bg-[#759E31] active:scale-[0.98]"
+                >
+                  <MessageCircle className="h-4 w-4 text-white" />
+                  Cotizar
+                </a>
+              </div>
+
+              <ul className="mt-8 flex flex-col items-center gap-2.5 text-sm font-medium text-white/80 lg:items-start">
+                <li className="inline-flex items-center gap-2.5">
+                  <Clock className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                  <span>8:00 a.m. – 6:00 p.m.</span>
+                </li>
+                <li>
+                  <a
+                    href={HERO_WHATSAPP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2.5 text-white/90 transition hover:text-[#A3D64E]"
+                  >
+                    <Phone className="h-4 w-4 shrink-0 text-lime-400" aria-hidden="true" />
+                    <span>0412-2230842</span>
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={INSTAGRAM_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2.5 text-white/80 transition hover:text-cyan-300"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-4 w-4 shrink-0 text-cyan-300"
+                      aria-hidden="true"
+                    >
+                      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                    </svg>
+                    <span>@prosalud.vzla</span>
+                  </a>
+                </li>
+              </ul>
             </div>
+          </div>
 
-            <p className="mt-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-teal-100/75">
-              <Clock className="h-3.5 w-3.5 text-[#56D2DF]" />
-              Atención de 8:00 a.m. a 6:00 p.m.
-            </p>
-
-            <div className="mt-8 grid max-w-lg grid-cols-3 gap-4 rounded-2xl border border-white/12 bg-white/[0.07] p-4 backdrop-blur-md">
-              <div>
-                <p className="text-xl font-bold text-white tabular-nums">
-                  {heroStats.totalProducts}
-                </p>
-                <p className="text-xs text-teal-100/75">Productos</p>
-              </div>
-              <div className="border-l border-white/15 pl-4">
-                <p className="text-xl font-bold text-[#56D2DF] tabular-nums">
-                  {heroStats.totalProductTypes}
-                </p>
-                <p className="text-xs text-teal-100/75">Tipos de producto</p>
-              </div>
-              <div className="border-l border-white/15 pl-4">
-                <p className="text-xl font-bold text-[#A3D64E] tabular-nums">
-                  {heroStats.totalBrands}
-                </p>
-                <p className="text-xs text-teal-100/75">Marcas</p>
-              </div>
-            </div>
+          {/* Señal discreta centrada bajo el vial */}
+          <div className="mt-10 flex justify-center lg:absolute lg:inset-x-0 lg:bottom-7 lg:mt-0">
+            <a
+              href="#grupos"
+              className="group inline-flex items-center gap-2 text-xs font-medium tracking-[0.18em] uppercase text-teal-200/60 transition hover:text-white"
+            >
+              <span>Desliza</span>
+              <ArrowDown className="h-3.5 w-3.5 text-[#62D5E2] transition-transform duration-300 group-hover:translate-y-0.5 motion-safe:animate-bounce" />
+            </a>
           </div>
         </div>
       </section>

@@ -121,6 +121,11 @@ export class VialEngine {
   private lastPulseNonce = 0;
   private pulseVelocity = 0;
   private pulseAmount = 0;
+  private holdTimer = 0;
+  private pointerTargetX = 0;
+  private pointerTargetY = 0;
+  private pointerX = 0;
+  private pointerY = 0;
 
   private currentColor = new THREE.Color("#35A7B4");
   private targetColor = new THREE.Color("#35A7B4");
@@ -201,6 +206,7 @@ export class VialEngine {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.container);
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    window.addEventListener("pointermove", this.handlePointerMove, { passive: true });
 
     void this.loadModel();
   }
@@ -545,9 +551,16 @@ export class VialEngine {
     const fastLerp = this.reducedMotion ? 1 : 1 - Math.exp(-8.5 * dt);
     const mediumLerp = this.reducedMotion ? 1 : 1 - Math.exp(-6.2 * dt);
     const colorLerp = this.reducedMotion ? 1 : 1 - Math.exp(-5.0 * dt);
+    const pointerLerp = this.reducedMotion ? 1 : 1 - Math.exp(-3.4 * dt);
 
     s.entrance = this.reducedMotion ? 1 : Math.min(1, s.entrance + dt * 1.35);
     const easedEntrance = 1 - Math.pow(1 - s.entrance, 3);
+
+    const isCatalog = target.mode === "catalog";
+    const targetPtrX = this.reducedMotion || isCatalog ? 0 : this.pointerTargetX;
+    const targetPtrY = this.reducedMotion || isCatalog ? 0 : this.pointerTargetY;
+    this.pointerX += (targetPtrX - this.pointerX) * pointerLerp;
+    this.pointerY += (targetPtrY - this.pointerY) * pointerLerp;
 
     s.screenX += (target.screenX - s.screenX) * mediumLerp;
     s.screenY += (target.screenY - s.screenY) * mediumLerp;
@@ -560,8 +573,9 @@ export class VialEngine {
     s.liquidLevel += (target.liquidLevel - s.liquidLevel) * mediumLerp;
     s.glow += (target.glow - s.glow) * fastLerp;
 
-    // Empezar el giro lento solo al terminar la entrada inicial con el logo de frente
-    if (!this.reducedMotion && s.entrance >= 0.95) {
+    // Mantener el logo ProSalud entero y de frente ~1.6s al cargar y girar despacio después
+    this.holdTimer += dt;
+    if (!this.reducedMotion && this.holdTimer > 1.6) {
       s.spinAngle += target.spinSpeed * dt;
     }
 
@@ -573,19 +587,58 @@ export class VialEngine {
       2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * this.camera.position.z;
     const visibleWidth = visibleHeight * this.camera.aspect;
 
-    const isCatalog = target.mode === "catalog";
-    const worldX = isCatalog ? 0 : (s.screenX * visibleWidth) / 2;
-    const entranceOffsetY = (1 - easedEntrance) * -0.55;
-    const floatY = this.reducedMotion ? 0 : Math.sin(elapsed * 1.45) * (isCatalog ? 0.04 : 0.06);
-    const worldY = (isCatalog ? 0.1 : (s.screenY * visibleHeight) / 2) + entranceOffsetY + floatY;
+    const explode = THREE.MathUtils.clamp(s.explode, 0, 1);
+    const capOpen = THREE.MathUtils.clamp(s.capOpen, 0, 1);
 
-    // Escala calibrada para que el vial (alto 3.9u + apertura/despiece) siempre se vea completo
+    // Calcular escala asegurando que el vial entero (incluyendo despiece/tapa y navbar) nunca se corte
+    const containerH = Math.max(1, this.container.clientHeight);
+    const navSafeTop = isCatalog
+      ? visibleHeight * 0.04
+      : visibleHeight * Math.min(0.16, 84 / containerH);
+    const bottomSafe = isCatalog ? visibleHeight * 0.14 : visibleHeight * 0.05;
+    const availableHeight = Math.max(0.5, visibleHeight - navSafeTop - bottomSafe);
+
+    const modelTopLocal = 2.0 + explode * 1.08 + capOpen * 0.72;
+    const modelBottomLocal = 2.04 + explode * 0.78;
+    const modelTotalLocalH = modelTopLocal + modelBottomLocal;
+    const modelRadiusLocal = 1.16 + explode * 0.16 + capOpen * 0.22;
+
     const baseFit = isCatalog
-      ? Math.min(visibleWidth * 0.25, visibleHeight * 0.165)
+      ? Math.min(visibleWidth * 0.24, visibleHeight * 0.16)
       : Math.min(visibleWidth * 0.105, visibleHeight * 0.115);
     const pulseScale = 1 + Math.max(-0.04, this.pulseAmount * 0.13);
-    const entranceScale = 0.88 + easedEntrance * 0.12;
-    const finalScale = Math.max(0.18, baseFit * s.scale * pulseScale * entranceScale);
+    const entranceScale = 0.9 + easedEntrance * 0.1;
+    const desiredScale = Math.max(0.18, baseFit * s.scale * pulseScale * entranceScale);
+    const maxSafeScaleH = (availableHeight * 0.92) / modelTotalLocalH;
+    const maxSafeScaleW = (visibleWidth * 0.44) / modelRadiusLocal;
+    const finalScale = Math.min(desiredScale, maxSafeScaleH, maxSafeScaleW);
+
+    const parallaxX = this.pointerX * 0.11;
+    const parallaxY = -this.pointerY * 0.07;
+    const entranceOffsetY = (1 - easedEntrance) * -0.42;
+    const floatY = this.reducedMotion ? 0 : Math.sin(elapsed * 1.35) * (isCatalog ? 0.035 : 0.05);
+
+    const rawWorldX = (isCatalog ? 0 : (s.screenX * visibleWidth) / 2) + parallaxX;
+    const rawWorldY =
+      (isCatalog ? 0.1 : (s.screenY * visibleHeight) / 2) + entranceOffsetY + floatY + parallaxY;
+
+    // Acotar posición dentro del frustum visible para impedir cualquier corte en bordes
+    const halfW = visibleWidth / 2;
+    const halfH = visibleHeight / 2;
+    const sidePad = isCatalog ? 0.04 : 0.16;
+    const minWorldX = -halfW + modelRadiusLocal * finalScale + sidePad;
+    const maxWorldX = halfW - modelRadiusLocal * finalScale - sidePad;
+    const minWorldY = -halfH + bottomSafe + modelBottomLocal * finalScale;
+    const maxWorldY = halfH - navSafeTop - modelTopLocal * finalScale;
+
+    const worldX =
+      minWorldX <= maxWorldX
+        ? THREE.MathUtils.clamp(rawWorldX, minWorldX, maxWorldX)
+        : 0;
+    const worldY =
+      minWorldY <= maxWorldY
+        ? THREE.MathUtils.clamp(rawWorldY, minWorldY, maxWorldY)
+        : (minWorldY + maxWorldY) / 2;
 
     const {
       root,
@@ -605,10 +658,18 @@ export class VialEngine {
     root.position.set(worldX, worldY, 0);
     root.scale.setScalar(finalScale);
 
-    root.rotation.set(s.rotX, s.rotY + s.spinAngle, s.rotZ);
+    // Orientar el logo ProSalud entero y centrado frente a cámara + respuesta suave al cursor
+    const FRONT_LABEL_Y_OFFSET = Math.PI / 2 + 0.22;
+    const cameraFacingY = isCatalog ? 0 : Math.atan2(-worldX, this.camera.position.z);
+    const cursorTiltX = this.pointerY * 0.08;
+    const cursorTiltY = this.pointerX * 0.18;
+    const cursorTiltZ = -this.pointerX * 0.035;
 
-    const explode = THREE.MathUtils.clamp(s.explode, 0, 1);
-    const capOpen = THREE.MathUtils.clamp(s.capOpen, 0, 1);
+    root.rotation.set(
+      s.rotX + cursorTiltX,
+      FRONT_LABEL_Y_OFFSET + cameraFacingY + s.rotY + s.spinAngle + cursorTiltY,
+      s.rotZ + cursorTiltZ
+    );
 
     // Sombra de contacto proporcional al ensamblado
     const shadowMat = contactShadow.material as THREE.MeshBasicMaterial;
@@ -715,7 +776,11 @@ export class VialEngine {
     }
 
     this.accentLight.color.copy(this.currentColor);
-    this.accentLight.position.set(worldX + 0.9, worldY + 0.4, 2.8);
+    this.accentLight.position.set(
+      worldX + 0.9 + this.pointerX * 0.7,
+      worldY + 0.4 - this.pointerY * 0.5,
+      2.8
+    );
     this.accentLight.intensity = effectiveGlow * 2.6;
 
     // Oleaje animado en la superficie del líquido
@@ -730,6 +795,14 @@ export class VialEngine {
       }
     }
   }
+
+  private handlePointerMove = (event: PointerEvent): void => {
+    if (event.pointerType === "touch") return;
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    this.pointerTargetX = (event.clientX / w) * 2 - 1;
+    this.pointerTargetY = (event.clientY / h) * 2 - 1;
+  };
 
   private handleMotionChange = (event: MediaQueryListEvent): void => {
     this.reducedMotion = event.matches;
@@ -766,6 +839,7 @@ export class VialEngine {
     this.resizeObserver?.disconnect();
     this.motionQuery?.removeEventListener("change", this.handleMotionChange);
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    window.removeEventListener("pointermove", this.handlePointerMove);
 
     if (this.renderer) {
       const canvas = this.renderer.domElement;
