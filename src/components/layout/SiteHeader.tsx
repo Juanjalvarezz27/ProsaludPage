@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import logoNav from "@/assets/logo-nav.png";
 import { ClipboardList, Menu, MessageCircle, X } from "lucide-react";
 import {
   buildWhatsAppQuoteUrl,
@@ -105,8 +106,8 @@ export function SiteHeader() {
           <div
             className={`relative flex h-14 items-center justify-between rounded-full border px-3 transition-all duration-300 sm:h-[60px] sm:px-4 ${
               scrolled
-                ? "border-teal-950/12 bg-white/78 shadow-[0_12px_36px_rgba(15,36,41,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150"
-                : "border-white/80 bg-white/62 shadow-[0_8px_28px_rgba(15,36,41,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-xl backdrop-saturate-150"
+                ? "border-teal-950/12 bg-white/82 shadow-[0_12px_36px_rgba(15,36,41,0.14),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150"
+                : "border-white/80 bg-white/76 shadow-[0_8px_28px_rgba(15,36,41,0.12),inset_0_1px_0_rgba(255,255,255,0.92)] backdrop-blur-xl backdrop-saturate-150"
             }`}
           >
             {/* Destello especular superior tipo vidrio borosilicato */}
@@ -120,7 +121,7 @@ export function SiteHeader() {
               className="flex shrink-0 items-center rounded-full px-1.5 py-1 transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#35A7B4]/50"
             >
               <Image
-                src="/logo.png"
+                src={logoNav}
                 alt="ProSalud Servicios Integrales"
                 width={136}
                 height={38}

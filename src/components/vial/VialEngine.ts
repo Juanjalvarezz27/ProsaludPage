@@ -560,7 +560,8 @@ export class VialEngine {
     s.liquidLevel += (target.liquidLevel - s.liquidLevel) * mediumLerp;
     s.glow += (target.glow - s.glow) * fastLerp;
 
-    if (!this.reducedMotion) {
+    // Empezar el giro lento solo al terminar la entrada inicial con el logo de frente
+    if (!this.reducedMotion && s.entrance >= 0.95) {
       s.spinAngle += target.spinSpeed * dt;
     }
 
@@ -604,8 +605,7 @@ export class VialEngine {
     root.position.set(worldX, worldY, 0);
     root.scale.setScalar(finalScale);
 
-    const entranceSpin = (1 - easedEntrance) * -0.8;
-    root.rotation.set(s.rotX, s.rotY + s.spinAngle + entranceSpin, s.rotZ);
+    root.rotation.set(s.rotX, s.rotY + s.spinAngle, s.rotZ);
 
     const explode = THREE.MathUtils.clamp(s.explode, 0, 1);
     const capOpen = THREE.MathUtils.clamp(s.capOpen, 0, 1);

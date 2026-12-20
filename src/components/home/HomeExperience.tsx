@@ -22,6 +22,11 @@ import {
 } from "@/data/catalog";
 import { setVialTarget } from "@/lib/vial-store";
 import { buildWhatsAppQuoteUrl, useQuoteStore } from "@/lib/quote-store";
+import type { HeroCatalogStats } from "@/lib/neon-stats";
+
+const HERO_WHATSAPP_URL = `https://wa.me/584122230842?text=${encodeURIComponent(
+  "Hola ProSalud, quisiera información sobre sus productos."
+)}`;
 
 interface FaqItem {
   question: string;
@@ -92,7 +97,11 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-export function HomeExperience() {
+interface HomeExperienceProps {
+  heroStats: HeroCatalogStats;
+}
+
+export function HomeExperience({ heroStats }: HomeExperienceProps) {
   const quote = useQuoteStore();
 
   const heroRef = useRef<HTMLElement | null>(null);
@@ -178,9 +187,9 @@ export function HomeExperience() {
           screenY: isDesktop ? -0.02 : lerp(0.46, 0.56, p),
           scale: isDesktop ? 1.05 : 0.78,
           rotX: 0.06,
-          rotY: -0.08 + p * 0.5,
+          rotY: -0.08 + p * 0.35,
           rotZ: -0.04,
-          spinSpeed: 0.24,
+          spinSpeed: 0.11,
           explode: 0,
           capOpen: 0,
           liquidLevel: 0.64,
@@ -429,82 +438,100 @@ export function HomeExperience() {
   const whatsappUrl = buildWhatsAppQuoteUrl(quote);
 
   return (
-    <div className="relative">
-      {/* 1. INICIO */}
+    <div>
+      {/* 1. INICIO — Fondo oscuro clínico profundo para contraste total con la sección 2 y el vial 3D */}
       <section
         id="inicio"
         ref={heroRef}
-        className="relative z-20 mx-auto flex min-h-[calc(100svh-4rem)] max-w-7xl items-center px-4 pb-16 pt-[235px] sm:px-6 sm:pt-[260px] lg:px-8 lg:py-20"
+        className="relative overflow-hidden"
       >
-        <div className="w-full lg:w-[54%]">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal-900/10 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#1A6B78] shadow-2xs backdrop-blur-sm">
-            <span className="h-2 w-2 rounded-full bg-[#85AF3D]" />
-            ProSalud · Servicios Integrales de Laboratorio
-          </div>
+        {/* Capa de fondo en z-0 para quedar detrás del canvas 3D (z-10) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#071920] via-[#0D2C36] to-[#124350]"
+        >
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_60%_at_76%_50%,rgba(53,167,180,0.28),transparent_70%),radial-gradient(ellipse_45%_45%_at_18%_82%,rgba(133,175,61,0.16),transparent_68%)]" />
+          <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#35A7B4]/45 to-transparent" />
+        </div>
 
-          <h1 className="mt-5 text-4xl font-bold tracking-tight text-[#0F2429] sm:text-5xl lg:text-6xl lg:leading-[1.06]">
-            Insumos y reactivos clínicos con{" "}
-            <span className="text-[#35A7B4]">precisión</span> y{" "}
-            <span className="text-[#85AF3D]">respaldo</span>.
-          </h1>
-
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-            Abastecemos laboratorios clínicos y centros de diagnóstico con más de{" "}
-            <strong className="font-semibold text-slate-800">
-              {SITE_STATS.totalProducts.toLocaleString("es-BO")} referencias
-            </strong>{" "}
-            en {SITE_STATS.totalGroups} grupos y {SITE_STATS.totalBrands} marcas líderes. Arma tu lista y
-            cotiza por WhatsApp en minutos.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center gap-3.5">
-            <Link
-              href="/catalogo"
-              className="inline-flex items-center gap-2 rounded-full bg-[#35A7B4] px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-teal-900/15 transition hover:bg-[#2A8D98]"
-            >
-              Explorar catálogo
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-teal-900/15 bg-white/90 px-6 py-3.5 text-sm font-semibold text-[#0F2429] shadow-2xs backdrop-blur-sm transition hover:border-[#85AF3D] hover:text-[#4E6C1D]"
-            >
-              <MessageCircle className="h-4 w-4 text-[#85AF3D]" />
-              Cotizar por WhatsApp
-            </a>
-          </div>
-
-          <div className="mt-10 grid max-w-lg grid-cols-3 gap-4 rounded-2xl border border-teal-950/10 bg-white/85 p-4 backdrop-blur-sm">
-            <div>
-              <p className="text-xl font-bold text-[#0F2429] tabular-nums">
-                +{SITE_STATS.totalProducts.toLocaleString("es-BO")}
-              </p>
-              <p className="text-xs text-slate-500">Referencias</p>
+        <div className="relative z-20 mx-auto flex min-h-svh max-w-7xl items-center px-4 pb-16 pt-[285px] sm:px-6 sm:pt-[310px] lg:px-8 lg:pb-20 lg:pt-28">
+          <div className="w-full lg:w-[54%]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-teal-100 backdrop-blur-md">
+              <span className="h-2 w-2 rounded-full bg-[#9ED149]" />
+              ProSalud Servicios Integrales · Valera, Trujillo
             </div>
-            <div className="border-l border-slate-200 pl-4">
-              <p className="text-xl font-bold text-[#35A7B4] tabular-nums">
-                {SITE_STATS.totalGroups}
-              </p>
-              <p className="text-xs text-slate-500">Grupos clínicos</p>
+
+            <h1 className="mt-5 text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-6xl lg:leading-[1.06]">
+              Todo para tu{" "}
+              <span className="text-[#56D2DF]">laboratorio clínico</span>, en{" "}
+              <span className="text-[#A3D64E]">un solo lugar</span>.
+            </h1>
+
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-teal-100/85 sm:text-lg">
+              Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable de{" "}
+              <strong className="font-semibold text-white">{heroStats.totalBrands}</strong> marcas.
+              Arma tu lista y pide tu cotización por WhatsApp.
+            </p>
+
+            <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <Link
+                href="/catalogo"
+                className="inline-flex items-center gap-2 rounded-full bg-[#35A7B4] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-black/25 transition hover:bg-[#41B9C7]"
+              >
+                Armar mi cotización
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <a
+                href={HERO_WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-md transition hover:border-[#A3D64E]/60 hover:bg-white/15"
+              >
+                <MessageCircle className="h-4 w-4 text-[#A3D64E]" />
+                Escribir por WhatsApp
+              </a>
             </div>
-            <div className="border-l border-slate-200 pl-4">
-              <p className="text-xl font-bold text-[#85AF3D] tabular-nums">
-                {SITE_STATS.totalBrands}
-              </p>
-              <p className="text-xs text-slate-500">Marcas</p>
+
+            <p className="mt-3.5 inline-flex items-center gap-1.5 text-xs font-medium text-teal-100/75">
+              <Clock className="h-3.5 w-3.5 text-[#56D2DF]" />
+              Atención de 8:00 a.m. a 6:00 p.m.
+            </p>
+
+            <div className="mt-8 grid max-w-lg grid-cols-3 gap-4 rounded-2xl border border-white/12 bg-white/[0.07] p-4 backdrop-blur-md">
+              <div>
+                <p className="text-xl font-bold text-white tabular-nums">
+                  {heroStats.totalProducts}
+                </p>
+                <p className="text-xs text-teal-100/75">Productos</p>
+              </div>
+              <div className="border-l border-white/15 pl-4">
+                <p className="text-xl font-bold text-[#56D2DF] tabular-nums">
+                  {heroStats.totalProductTypes}
+                </p>
+                <p className="text-xs text-teal-100/75">Tipos de producto</p>
+              </div>
+              <div className="border-l border-white/15 pl-4">
+                <p className="text-xl font-bold text-[#A3D64E] tabular-nums">
+                  {heroStats.totalBrands}
+                </p>
+                <p className="text-xs text-teal-100/75">Marcas</p>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. QUÉ OFRECEMOS (13 GRUPOS) */}
+      {/* 2. QUÉ OFRECEMOS (13 GRUPOS) — Fondo claro luminoso contrastado */}
       <section
         id="grupos"
         ref={groupsRef}
-        className="relative z-20 mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28"
+        className="relative"
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 bg-[#F4F9FA]"
+        />
+        <div className="relative z-20 mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
         <div className="lg:pl-[38%]">
           <div className="max-w-xl rounded-2xl bg-white/85 p-1 backdrop-blur-[2px] lg:bg-transparent lg:p-0">
             <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#35A7B4]">
@@ -581,6 +608,7 @@ export function HomeExperience() {
               );
             })}
           </div>
+        </div>
         </div>
       </section>
 

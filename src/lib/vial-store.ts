@@ -37,7 +37,7 @@ const targetState: VialTarget = {
   rotX: 0.06,
   rotY: -0.08,
   rotZ: -0.04,
-  spinSpeed: 0.24,
+  spinSpeed: 0.11,
   explode: 0,
   capOpen: 0,
   liquidLevel: 0.64,

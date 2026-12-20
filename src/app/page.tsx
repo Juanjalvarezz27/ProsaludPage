@@ -1,5 +1,7 @@
 import { HomeExperience } from "@/components/home/HomeExperience";
+import { getHeroCatalogStats } from "@/lib/neon-stats";
 
-export default function HomePage() {
-  return <HomeExperience />;
+export default async function HomePage() {
+  const heroStats = await getHeroCatalogStats();
+  return <HomeExperience heroStats={heroStats} />;
 }

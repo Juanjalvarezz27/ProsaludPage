@@ -77,7 +77,7 @@ export function CatalogExperience() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-24 lg:pt-10">
+    <div className="relative z-20 mx-auto max-w-7xl px-4 pb-28 pt-24 sm:px-6 sm:pt-28 lg:px-8 lg:pb-24">
       {/* Encabezado con espacio reservado a la derecha en móvil para el mini-vial */}
       <div className="pr-24 md:pr-0">
         <Link

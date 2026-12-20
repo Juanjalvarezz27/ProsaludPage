@@ -180,9 +180,9 @@ export const SITE_STATS = {
   totalProducts: PRODUCT_GROUPS.reduce((sum, group) => sum + group.count, 0),
   totalBrands: BRANDS.length,
   totalGroups: PRODUCT_GROUPS.length,
-  scheduleLabel: "Lun – Sáb · 7:30 a 18:00",
-  scheduleHours: 10.5,
-  whatsappNumber: "59170000000",
+  scheduleLabel: "8:00 a.m. a 6:00 p.m.",
+  scheduleHours: 10,
+  whatsappNumber: "584122230842",
 };
 
 // Catálogo curado cubriendo los 13 grupos y las 19 marcas

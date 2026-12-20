@@ -16,9 +16,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ProSalud | Insumos y Reactivos de Laboratorio Clínico",
+  title: "ProSalud Servicios Integrales | Todo para tu laboratorio clínico",
   description:
-    "Servicios integrales de laboratorio: más de 1.250 productos en 13 grupos clínicos y 19 marcas internacionales. Arma tu lista y cotiza por WhatsApp.",
+    "Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable en Valera, Trujillo. Arma tu lista y pide tu cotización por WhatsApp.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -41,14 +41,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
         <SiteHeader />
 
-        <main className="relative z-20 flex-1 pt-20 sm:pt-24">{children}</main>
+        <main className="flex-1">{children}</main>
 
         <footer className="relative z-20 border-t border-teal-950/10 bg-white/85 backdrop-blur-sm">
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
             <p className="font-medium text-slate-700">
-              ProSalud — Servicios Integrales de Laboratorio
+              ProSalud Servicios Integrales · Valera, Trujillo
             </p>
-            <p>13 grupos clínicos · 19 marcas · Cotización directa por WhatsApp</p>
+            <p>Atención de 8:00 a.m. a 6:00 p.m. · Cotización por WhatsApp</p>
           </div>
         </footer>
       </body>
