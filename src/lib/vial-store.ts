@@ -13,6 +13,9 @@ export interface VialTarget {
   rotZ: number;
   spinSpeed: number;
   explode: number;
+  agitate: number;
+  showcase: number;
+  heroPose: number;
   capOpen: number;
   liquidLevel: number;
   liquidColor: string;
@@ -37,8 +40,11 @@ const targetState: VialTarget = {
   rotX: 0.05,
   rotY: 0,
   rotZ: -0.02,
-  spinSpeed: 0.08,
+  spinSpeed: 0,
   explode: 0,
+  agitate: 0,
+  showcase: 0,
+  heroPose: 1,
   capOpen: 0,
   liquidLevel: 0.92,
   liquidColor: BRAND_COLORS.teal,

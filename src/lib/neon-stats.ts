@@ -1,74 +1,229 @@
 import { cacheLife } from "next/cache";
 import { neon } from "@neondatabase/serverless";
 
+export interface NeonProductType {
+  id: string;
+  name: string;
+  count: number;
+  color: string;
+  catalogHref: string;
+}
+
+export interface NeonBrandSummary {
+  id: string;
+  name: string;
+  count: number;
+  catalogHref: string;
+}
+
 export interface HeroCatalogStats {
   totalProducts: number;
   totalProductTypes: number;
   totalBrands: number;
+  productTypes: NeonProductType[];
+  brands: NeonBrandSummary[];
 }
 
-// Categorías de la tabla Category que representan tipos puros sin nombre de marca
-const PURE_TYPE_CATEGORIES = new Set([
-  "agares",
-  "descartable",
-  "equipos",
-  "instrumental de laboratorio",
-  "liquidos",
-  "pipetas",
-  "prueba especiales elisa",
-  "prueba metodo elisa",
-  "reactivo hematologia",
-  "tiras de orina",
-]);
+interface CategoryCountRow {
+  name: string;
+  normalizedName: string;
+  prod_count: number;
+}
 
-function deriveCountsFromCategories(normalizedNames: string[]): {
-  totalProductTypes: number;
-  totalBrands: number;
-} {
-  let hasQuickTest = false;
-  let hasVetTest = false;
-  let hasBrandReagents = false;
-  const types = new Set<string>();
-  const brands = new Set<string>();
+// Metadatos visuales y enlaces para cada tipo puro de la tabla Category
+const PURE_TYPE_META: Record<
+  string,
+  { id: string; label: string; color: string; catalogHref: string }
+> = {
+  "prueba metodo elisa": {
+    id: "prueba-metodo-elisa",
+    label: "Pruebas método ELISA",
+    color: "#4EB5A3",
+    catalogHref: "/catalogo?tipo=pruebas-elisa",
+  },
+  liquidos: {
+    id: "liquidos",
+    label: "Líquidos",
+    color: "#1F96B5",
+    catalogHref: "/catalogo?q=liquidos",
+  },
+  "instrumental de laboratorio": {
+    id: "instrumental-de-laboratorio",
+    label: "Instrumental de laboratorio",
+    color: "#2B8A9C",
+    catalogHref: "/catalogo?tipo=descartables",
+  },
+  equipos: {
+    id: "equipos",
+    label: "Equipos",
+    color: "#256D7A",
+    catalogHref: "/catalogo?tipo=equipos",
+  },
+  descartable: {
+    id: "descartable",
+    label: "Descartable",
+    color: "#3BA88F",
+    catalogHref: "/catalogo?tipo=descartables",
+  },
+  "prueba especiales elisa": {
+    id: "prueba-especiales-elisa",
+    label: "Pruebas especiales ELISA",
+    color: "#52B7C4",
+    catalogHref: "/catalogo?tipo=pruebas-elisa",
+  },
+  pipetas: {
+    id: "pipetas",
+    label: "Pipetas",
+    color: "#338C9E",
+    catalogHref: "/catalogo?q=pipeta",
+  },
+  "reactivo hematologia": {
+    id: "reactivo-hematologia",
+    label: "Reactivos de hematología",
+    color: "#2D7A8C",
+    catalogHref: "/catalogo?grupo=hematologia",
+  },
+  agares: {
+    id: "agares",
+    label: "Agares",
+    color: "#9EBC45",
+    catalogHref: "/catalogo?grupo=microbiologia",
+  },
+  "tiras de orina": {
+    id: "tiras-de-orina",
+    label: "Tiras de orina",
+    color: "#73B87A",
+    catalogHref: "/catalogo?grupo=uroanalisis",
+  },
+};
 
-  for (const raw of normalizedNames) {
-    const name = raw.trim().toLowerCase();
-    if (!name) continue;
+const ACRONYM_BRANDS = new Set(["rjl", "idg"]);
 
-    if (PURE_TYPE_CATEGORIES.has(name)) {
-      types.add(name);
-      continue;
-    }
+const BRAND_LABEL_OVERRIDES: Record<string, string> = {
+  biotecnica: "Biotécnica",
+  "prueba veterinaria biotecnica": "Biotécnica Vet",
+  "prueba rapida evancare": "Evancare",
+  "prueba rapida de egens": "Egens",
+  "prueba rapida atrom": "Atrom",
+  "wiener lab": "Wiener Lab",
+  "analisa gold": "Analisa Gold",
+};
 
-    // Categorías combinadas de tipo + marca (ej. "prueba rapida evancare")
-    if (name.startsWith("prueba rapida")) {
-      hasQuickTest = true;
-      brands.add(name);
-      continue;
-    }
+function toSlug(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
-    if (name.startsWith("prueba veterinaria")) {
-      hasVetTest = true;
-      brands.add(name);
-      continue;
-    }
+function formatBrandLabel(normalizedName: string): string {
+  if (BRAND_LABEL_OVERRIDES[normalizedName]) {
+    return BRAND_LABEL_OVERRIDES[normalizedName];
+  }
+  const cleaned = normalizedName
+    .replace(/^prueba rapida de\s+/i, "")
+    .replace(/^prueba rapida\s+/i, "")
+    .replace(/^prueba veterinaria\s+/i, "")
+    .trim();
 
-    // Categorías organizadas directamente por marca de reactivos
-    hasBrandReagents = true;
-    brands.add(name);
+  if (ACRONYM_BRANDS.has(cleaned)) {
+    return cleaned.toUpperCase();
   }
 
-  if (hasQuickTest) types.add("__pruebas_rapidas");
-  if (hasVetTest) types.add("__pruebas_veterinarias");
-  if (hasBrandReagents) types.add("__reactivos_por_marca");
-
-  return {
-    totalProductTypes: types.size,
-    totalBrands: brands.size,
-  };
+  return cleaned
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
 }
 
-// Consulta server-side cacheada de las cifras reales desde Neon
+function deriveCatalogBreakdown(rows: CategoryCountRow[]): {
+  productTypes: NeonProductType[];
+  brands: NeonBrandSummary[];
+} {
+  const productTypes: NeonProductType[] = [];
+  const brands: NeonBrandSummary[] = [];
+
+  let quickTestsCount = 0;
+  let vetTestsCount = 0;
+  let brandReagentsCount = 0;
+
+  for (const row of rows) {
+    const normalized = row.normalizedName.trim().toLowerCase();
+    const count = Number(row.prod_count ?? 0);
+    if (!normalized) continue;
+
+    const pureMeta = PURE_TYPE_META[normalized];
+    if (pureMeta) {
+      productTypes.push({
+        id: pureMeta.id,
+        name: pureMeta.label,
+        count,
+        color: pureMeta.color,
+        catalogHref: pureMeta.catalogHref,
+      });
+      continue;
+    }
+
+    const brandLabel = formatBrandLabel(normalized);
+    brands.push({
+      id: toSlug(normalized),
+      name: brandLabel,
+      count,
+      catalogHref: `/catalogo?q=${encodeURIComponent(brandLabel)}`,
+    });
+
+    if (normalized.startsWith("prueba rapida")) {
+      quickTestsCount += count;
+      continue;
+    }
+
+    if (normalized.startsWith("prueba veterinaria")) {
+      vetTestsCount += count;
+      continue;
+    }
+
+    brandReagentsCount += count;
+  }
+
+  if (brandReagentsCount > 0) {
+    productTypes.push({
+      id: "reactivos-por-marca",
+      name: "Reactivos por marca",
+      count: brandReagentsCount,
+      color: "#35A7B4",
+      catalogHref: "/catalogo?tipo=reactivos",
+    });
+  }
+
+  if (quickTestsCount > 0) {
+    productTypes.push({
+      id: "pruebas-rapidas",
+      name: "Pruebas rápidas",
+      count: quickTestsCount,
+      color: "#85AF3D",
+      catalogHref: "/catalogo?tipo=pruebas-rapidas",
+    });
+  }
+
+  if (vetTestsCount > 0) {
+    productTypes.push({
+      id: "pruebas-veterinarias",
+      name: "Pruebas veterinarias",
+      count: vetTestsCount,
+      color: "#6FA34B",
+      catalogHref: "/catalogo?q=veterinaria",
+    });
+  }
+
+  productTypes.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"));
+  brands.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"));
+
+  return { productTypes, brands };
+}
+
+// Consulta server-side cacheada con totales, tipos reales y marcas reales desde Neon
 export async function getHeroCatalogStats(): Promise<HeroCatalogStats> {
   "use cache";
   cacheLife("minutes");
@@ -82,16 +237,30 @@ export async function getHeroCatalogStats(): Promise<HeroCatalogStats> {
 
   const [productRows, categoryRows] = await Promise.all([
     sql`SELECT COUNT(*)::int AS active_products FROM "Product" WHERE "isActive" = true`,
-    sql`SELECT "normalizedName" FROM "Category" WHERE "isActive" = true`,
+    sql`
+      SELECT c.name, c."normalizedName", COUNT(p.id)::int AS prod_count
+      FROM "Category" c
+      LEFT JOIN "Product" p ON p."categoryId" = c.id AND p."isActive" = true
+      WHERE c."isActive" = true
+      GROUP BY c.id, c.name, c."normalizedName"
+      ORDER BY prod_count DESC, c.name ASC
+    `,
   ]);
 
   const totalProducts = Number(productRows[0]?.active_products ?? 0);
-  const normalizedNames = categoryRows.map((row) => String(row.normalizedName ?? ""));
-  const { totalProductTypes, totalBrands } = deriveCountsFromCategories(normalizedNames);
+  const typedRows: CategoryCountRow[] = categoryRows.map((row) => ({
+    name: String(row.name ?? ""),
+    normalizedName: String(row.normalizedName ?? ""),
+    prod_count: Number(row.prod_count ?? 0),
+  }));
+
+  const { productTypes, brands } = deriveCatalogBreakdown(typedRows);
 
   return {
     totalProducts,
-    totalProductTypes,
-    totalBrands,
+    totalProductTypes: productTypes.length,
+    totalBrands: brands.length,
+    productTypes,
+    brands,
   };
 }

@@ -53,6 +53,9 @@ interface SmoothedState {
   rotZ: number;
   spinAngle: number;
   explode: number;
+  agitate: number;
+  showcase: number;
+  heroPose: number;
   capOpen: number;
   liquidLevel: number;
   glow: number;
@@ -156,6 +159,9 @@ export class VialEngine {
       rotZ: initial.rotZ,
       spinAngle: 0,
       explode: initial.explode,
+      agitate: initial.agitate,
+      showcase: initial.showcase,
+      heroPose: initial.heroPose,
       capOpen: initial.capOpen,
       liquidLevel: initial.liquidLevel,
       glow: initial.glow,
@@ -536,11 +542,11 @@ export class VialEngine {
     const target = getVialTarget();
     const s = this.smoothed;
 
-    // Detectar pulso de confirmación al agregar producto en catálogo
+    // Detectar pulso de confirmación al agregar producto en catálogo (sin rebotes en secciones de Home)
     const currentNonce = getVialPulseNonce();
     if (currentNonce !== this.lastPulseNonce) {
       this.lastPulseNonce = currentNonce;
-      if (!this.reducedMotion) {
+      if (!this.reducedMotion && target.mode === "catalog") {
         this.pulseVelocity = 2.6;
       }
     }
@@ -576,14 +582,23 @@ export class VialEngine {
     s.rotY += (target.rotY - s.rotY) * mediumLerp;
     s.rotZ += (target.rotZ - s.rotZ) * mediumLerp;
     s.explode += (target.explode - s.explode) * mediumLerp;
+    s.agitate += (target.agitate - s.agitate) * mediumLerp;
+    s.showcase += (target.showcase - s.showcase) * mediumLerp;
+    s.heroPose += (target.heroPose - s.heroPose) * mediumLerp;
     s.capOpen += (target.capOpen - s.capOpen) * fastLerp;
     s.liquidLevel += (target.liquidLevel - s.liquidLevel) * mediumLerp;
     s.glow += (target.glow - s.glow) * fastLerp;
 
-    // Mantener el logo ProSalud entero y de frente ~1.6s al cargar y girar despacio después
+    // En Hero mantener el logo ProSalud siempre de frente; en otras secciones girar continuamente
     this.holdTimer += dt;
-    if (!this.reducedMotion && this.holdTimer > 1.6) {
-      s.spinAngle += target.spinSpeed * dt;
+    if (!this.reducedMotion) {
+      if (target.heroPose > 0.5) {
+        const twoPi = Math.PI * 2;
+        const nearestFront = Math.round(s.spinAngle / twoPi) * twoPi;
+        s.spinAngle += (nearestFront - s.spinAngle) * (1 - Math.exp(-3.0 * dt));
+      } else if (this.holdTimer > 1.6) {
+        s.spinAngle += target.spinSpeed * dt;
+      }
     }
 
     this.targetColor.set(target.liquidColor);
@@ -595,6 +610,9 @@ export class VialEngine {
     const visibleWidth = visibleHeight * this.camera.aspect;
 
     const explode = THREE.MathUtils.clamp(s.explode, 0, 1);
+    const agitate = this.reducedMotion ? 0 : THREE.MathUtils.clamp(s.agitate, 0, 1);
+    const showcase = this.reducedMotion ? 0 : THREE.MathUtils.clamp(s.showcase, 0, 1);
+    const heroPose = this.reducedMotion ? 0 : THREE.MathUtils.clamp(s.heroPose, 0, 1);
     const capOpen = THREE.MathUtils.clamp(s.capOpen, 0, 1);
 
     // Calcular escala asegurando que el vial entero (incluyendo despiece/tapa y navbar) nunca se corte
@@ -624,10 +642,27 @@ export class VialEngine {
     const parallaxY = -this.pointerY * 0.07;
     const entranceOffsetY = (1 - easedEntrance) * -0.42;
     const floatY = this.reducedMotion ? 0 : Math.sin(elapsed * 1.35) * (isCatalog ? 0.035 : 0.05);
+    // Balanceo fluido y visible en #grupos (activo)
+    const agitateY = agitate > 0.001 ? Math.sin(elapsed * 1.65) * 0.09 * agitate : 0;
+    const agitateRotX = agitate > 0.001 ? Math.cos(elapsed * 1.3) * 0.11 * agitate : 0;
+    const agitateRotZ = agitate > 0.001 ? Math.sin(elapsed * 1.65) * 0.17 * agitate : 0;
+    // Levitación pausada y barrido de luz en #quienes-somos (presentación de marca)
+    const showcaseY = showcase > 0.001 ? Math.sin(elapsed * 0.95) * 0.11 * showcase : 0;
+    const showcaseRotX = showcase > 0.001 ? Math.sin(elapsed * 0.7) * 0.1 * showcase : 0;
+    const showcaseRotZ = showcase > 0.001 ? Math.cos(elapsed * 0.85) * 0.08 * showcase : 0;
+    // Paneo frontal 3D en Hero (±25°) manteniendo el logo ProSalud legible y vivo desde el inicio
+    const heroY = heroPose > 0.001 ? Math.sin(elapsed * 1.15) * 0.085 * heroPose : 0;
+    const heroRotX = heroPose > 0.001 ? Math.cos(elapsed * 0.95) * 0.085 * heroPose : 0;
+    const heroRotY = heroPose > 0.001 ? Math.sin(elapsed * 0.78) * 0.44 * heroPose : 0;
+    const heroRotZ = heroPose > 0.001 ? Math.sin(elapsed * 0.78 - 0.6) * 0.075 * heroPose : 0;
+    const totalHoverY = floatY + agitateY + showcaseY + heroY;
 
     const rawWorldX = (isCatalog ? 0 : (s.screenX * visibleWidth) / 2) + parallaxX;
     const rawWorldY =
-      (isCatalog ? 0.1 : (s.screenY * visibleHeight) / 2) + entranceOffsetY + floatY + parallaxY;
+      (isCatalog ? 0.1 : (s.screenY * visibleHeight) / 2) +
+      entranceOffsetY +
+      totalHoverY +
+      parallaxY;
 
     // Acotar posición dentro del frustum visible para impedir cualquier corte en bordes
     const halfW = visibleWidth / 2;
@@ -673,19 +708,20 @@ export class VialEngine {
     const cursorTiltZ = -this.pointerX * 0.035;
 
     root.rotation.set(
-      s.rotX + cursorTiltX,
-      FRONT_LABEL_Y_OFFSET + cameraFacingY + s.rotY + s.spinAngle + cursorTiltY,
-      s.rotZ + cursorTiltZ
+      s.rotX + cursorTiltX + agitateRotX + showcaseRotX + heroRotX,
+      FRONT_LABEL_Y_OFFSET + cameraFacingY + s.rotY + s.spinAngle + cursorTiltY + heroRotY,
+      s.rotZ + cursorTiltZ + agitateRotZ + showcaseRotZ + heroRotZ
     );
 
-    // Sombra de suelo fija bajo la base del vial que reacciona a la altura de flotación y despiece
+    // Sombra de suelo fija bajo la base del vial que reacciona a la levitación y despiece
     const shadowMat = contactShadow.material as THREE.MeshBasicMaterial;
-    const groundY = worldY - floatY - 2.08 * finalScale;
-    const heightScale = 1 + Math.max(0, floatY) * 0.9 + explode * 0.14;
+    const groundY = worldY - totalHoverY - 2.08 * finalScale;
+    const heightScale = 1 + Math.max(0, totalHoverY) * 0.9 + explode * 0.14;
     contactShadow.visible = target.visible && !isCatalog;
     contactShadow.position.set(worldX, groundY, -0.15);
     contactShadow.scale.set(finalScale * heightScale, finalScale * heightScale, 1);
-    shadowMat.opacity = THREE.MathUtils.lerp(0.95, 0.48, explode) * (1 - Math.max(0, floatY) * 1.6);
+    shadowMat.opacity =
+      THREE.MathUtils.lerp(0.95, 0.48, explode) * (1 - Math.max(0, totalHoverY) * 1.4);
 
     // Apertura de tapa compensando el pivote en la boca del vial (y = 3.38)
     if (tapa && rest.tapa) {
@@ -795,15 +831,19 @@ export class VialEngine {
     );
     this.accentLight.intensity = effectiveGlow * 2.6;
 
-    // Oleaje animado en la superficie del líquido
+    // Oleaje continuo en la superficie del líquido (más vivo en la sección de grupos)
     if (this.mixer && this.waveAction) {
       const waveWeight =
         this.reducedMotion || s.liquidLevel < 0.04
           ? 0
-          : THREE.MathUtils.clamp(target.waveStrength + Math.abs(this.pulseAmount) * 0.6, 0, 1);
+          : THREE.MathUtils.clamp(
+              target.waveStrength + agitate * 0.2 + Math.abs(this.pulseAmount) * 0.5,
+              0,
+              1
+            );
       this.waveAction.setEffectiveWeight(waveWeight);
       if (waveWeight > 0.001) {
-        this.mixer.update(dt * (1 + Math.abs(this.pulseAmount) * 1.8));
+        this.mixer.update(dt * (1 + agitate * 1.15 + Math.abs(this.pulseAmount) * 1.4));
       }
     }
   }
