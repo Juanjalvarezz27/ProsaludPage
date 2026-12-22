@@ -3,6 +3,7 @@ import { preload } from "react-dom";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import { VialStageHost } from "@/components/vial/VialStageClient";
 
 const geistSans = Geist({
@@ -43,14 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
         <main className="flex-1">{children}</main>
 
-        <footer className="relative z-20 border-t border-teal-950/10 bg-white/85 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-            <p className="font-medium text-slate-700">
-              ProSalud Servicios Integrales · Valera, Trujillo
-            </p>
-            <p>Atención de 8:00 a.m. a 6:00 p.m. · Cotización por WhatsApp</p>
-          </div>
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );
