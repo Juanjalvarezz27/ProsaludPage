@@ -18,7 +18,7 @@ const NAV_SECTIONS = [
   { id: "inicio", label: "Inicio", mobileLabel: "Inicio" },
   { id: "quienes-somos", label: "Nosotros", mobileLabel: "Quiénes somos" },
   { id: "grupos", label: "Productos", mobileLabel: "Productos y marcas" },
-  { id: "cotizar", label: "Cómo cotizar", mobileLabel: "Cómo cotizar y contacto" },
+  { id: "contacto", label: "Contacto", mobileLabel: "Contacto y dudas" },
 ] as const;
 
 export function SiteHeader() {
