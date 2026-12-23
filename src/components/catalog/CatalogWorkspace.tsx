@@ -128,7 +128,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
   const [selectedArea, setSelectedArea] = useState<"all" | AreaId>(initialArea);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [expandedAreas, setExpandedAreas] = useState<Record<AreaId, boolean>>({
-    reactivos: initialArea === "all" || initialArea === "reactivos",
+    reactivos: initialArea === "reactivos",
     elisa: initialArea === "elisa",
     rapidas: initialArea === "rapidas",
     equipos: initialArea === "equipos",
@@ -578,6 +578,8 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
         )}
 
         <input
+          id={isMobileSheet ? "quote-requester-mobile" : "quote-requester-desktop"}
+          name="requesterName"
           type="text"
           value={requesterName}
           onChange={(e) => setRequesterName(e.target.value)}
@@ -610,7 +612,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
       />
 
       {/* Contenedor flotante centrado con 3 paneles redondeados */}
-      <div className="relative mx-auto flex min-h-0 w-full max-w-[1480px] flex-1 gap-3.5 px-3 pb-16 pt-1 sm:px-5 lg:pb-4">
+      <div className="relative mx-auto flex min-h-0 w-full max-w-[1480px] flex-1 gap-3.5 px-3 pb-2 pt-1 sm:px-5 lg:pb-4">
         {/* ZONA 1 (ESCRITORIO): 4 áreas colapsables con diseño editorial */}
         <aside
           aria-label="Áreas y categorías del catálogo"
@@ -639,42 +641,17 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
           className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/95 bg-white/90 shadow-[0_18px_44px_rgba(8,34,41,0.09)] backdrop-blur-xl"
         >
           {/* Barra superior fija */}
-          <div className="shrink-0 border-b border-[#082229]/8 bg-white/80 px-3 py-2.5 sm:px-4">
+          <div className="shrink-0 border-b border-[#082229]/8 bg-white/85 px-3 py-2.5 sm:px-4">
             <div className="flex items-center gap-2">
-              {/* Desplegable de áreas solo en móvil */}
-              <button
-                type="button"
-                onClick={() => setMobileCategoriesOpen((prev) => !prev)}
-                aria-expanded={mobileCategoriesOpen}
-                className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border px-3 text-xs font-bold transition lg:hidden ${
-                  selectedArea !== "all" || selectedCategory !== "all" || mobileCategoriesOpen
-                    ? "border-[#0d7c8c] bg-[#E8F6F7] text-[#082229]"
-                    : "border-[#082229]/12 bg-white text-[#082229]"
-                }`}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-[#0d7c8c]" aria-hidden="true" />
-                <span className="max-w-[88px] truncate">
-                  {selectedCategory !== "all"
-                    ? selectedCategory
-                    : activeAreaGroup
-                      ? activeAreaGroup.label
-                      : "Áreas"}
-                </span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${
-                    mobileCategoriesOpen ? "rotate-180" : ""
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {/* Buscador multi-palabra */}
+              {/* Buscador multi-palabra a ancho completo en móvil */}
               <div className="relative flex-1">
                 <Search
                   className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0d7c8c]"
                   aria-hidden="true"
                 />
                 <input
+                  id="catalog-search"
+                  name="q"
                   ref={searchInputRef}
                   type="search"
                   value={query}
@@ -682,9 +659,9 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                     setQuery(e.target.value);
                     resetListScroll();
                   }}
-                  placeholder="Buscar producto o marca (ej. urico biome)..."
+                  placeholder="Buscar producto o marca..."
                   aria-label="Buscar productos por nombre o marca"
-                  className="h-10 w-full rounded-2xl border border-[#082229]/12 bg-[#F4FAFA] pl-10 pr-9 text-sm font-medium text-[#082229] placeholder:text-[#163840]/50 outline-none transition focus:border-[#0d7c8c] focus:bg-white focus:ring-2 focus:ring-[#35A7B4]/20 [&::-webkit-search-cancel-button]:hidden"
+                  className="h-11 w-full rounded-2xl border border-[#082229]/12 bg-[#F4FAFA] pl-10 pr-9 text-sm font-medium text-[#082229] placeholder:text-[#163840]/50 outline-none transition focus:border-[#0d7c8c] focus:bg-white focus:ring-2 focus:ring-[#35A7B4]/20 lg:h-10 [&::-webkit-search-cancel-button]:hidden"
                 />
                 {query && (
                   <button
@@ -703,17 +680,75 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
               </div>
             </div>
 
-            {/* Panel desplegable de 4 áreas en móvil */}
-            {mobileCategoriesOpen && (
-              <div className="prosalud-scroll mt-2.5 max-h-[52vh] overflow-y-auto rounded-2xl border border-[#082229]/10 bg-[#F4FAFA] p-2 lg:hidden">
-                {renderAreaAccordionList()}
+            {/* Barra móvil de filtro activo + desplegable animado de áreas (solo al navegar resultados) */}
+            {!isIdleView && (
+              <div className="mt-2.5 flex items-center justify-between gap-2 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileCategoriesOpen((prev) => !prev)}
+                  aria-expanded={mobileCategoriesOpen}
+                  className={`inline-flex h-9 min-w-0 max-w-[65%] cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition ${
+                    mobileCategoriesOpen || selectedArea !== "all" || selectedCategory !== "all"
+                      ? "border-[#0d7c8c]/50 bg-[#E8F6F7] text-[#082229]"
+                      : "border-[#082229]/12 bg-white text-[#082229]"
+                  }`}
+                >
+                  <SlidersHorizontal
+                    className="h-3.5 w-3.5 shrink-0 text-[#0d7c8c]"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">
+                    {selectedCategory !== "all"
+                      ? selectedCategory
+                      : activeAreaGroup
+                        ? activeAreaGroup.label
+                        : "Áreas"}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                      mobileCategoriesOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="text-[11px] font-semibold tabular-nums text-[#163840]/55">
+                    {filteredProducts.length} prod.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={goToGuidedHome}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl bg-[#082229]/[0.06] px-2.5 text-[11.5px] font-bold text-[#082229] transition hover:bg-[#082229]/12"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    Limpiar
+                  </button>
+                </div>
               </div>
             )}
+
+            {/* Panel desplegable animado de 4 áreas en móvil */}
+            <div
+              aria-hidden={!mobileCategoriesOpen}
+              inert={!mobileCategoriesOpen}
+              className={`grid origin-top transition-[grid-template-rows,opacity,margin] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none lg:hidden ${
+                mobileCategoriesOpen
+                  ? "mt-2.5 grid-rows-[1fr] opacity-100"
+                  : "mt-0 grid-rows-[0fr] opacity-0"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="prosalud-scroll max-h-[50vh] overflow-y-auto rounded-2xl border border-[#082229]/10 bg-[#F4FAFA] p-2">
+                  {renderAreaAccordionList()}
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* CONTENIDO CENTRAL: Cabecera de contexto limpia */}
+          {/* CONTENIDO CENTRAL: Cabecera de contexto en escritorio (>=1024px) */}
           {!isIdleView && (
-            <div className="shrink-0 border-b border-[#082229]/8 bg-white/70 px-4 py-2.5 sm:px-5">
+            <div className="hidden shrink-0 border-b border-[#082229]/8 bg-white/70 px-4 py-2.5 sm:px-5 lg:block">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-baseline gap-2">
                   <h2 className="truncate text-sm font-extrabold tracking-tight text-[#082229]">
@@ -739,23 +774,135 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
 
           <div ref={listViewportRef} className="prosalud-scroll flex-1 overflow-y-auto">
             {isIdleView ? (
-              <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F4F5] text-[#0d7c8c]">
-                  <Search className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <p className="mt-3.5 text-base font-extrabold tracking-tight text-[#082229]">
-                  Busca un producto o elige una categoría
-                </p>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#163840]/70">
-                  <span className="hidden lg:inline">
+              <>
+                {/* MÓVIL (<1024px): Explorador interactivo de las 4 áreas clínicas sin pantalla vacía */}
+                <div className="p-3.5 sm:p-4 lg:hidden">
+                  <div className="mb-3.5">
+                    <h2 className="text-lg font-extrabold leading-tight tracking-tight text-[#082229]">
+                      Líneas{" "}
+                      <span className="bg-gradient-to-r from-[#0284c7] via-[#0d9488] to-[#65a30d] bg-clip-text text-transparent">
+                        clínicas
+                      </span>
+                    </h2>
+                    <p className="mt-0.5 text-xs font-medium text-[#163840]/65">
+                      Elige un área para desplegar sus marcas o busca directo arriba.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {areaTree.map((group) => {
+                      const isExpanded = expandedAreas[group.id];
+                      const Icon = group.icon;
+                      return (
+                        <div
+                          key={group.id}
+                          className={`overflow-hidden rounded-2xl border transition-colors ${
+                            isExpanded
+                              ? "border-[#0d7c8c]/35 bg-[#F3FAFA] shadow-[0_6px_18px_rgba(13,124,140,0.08)]"
+                              : "border-[#082229]/[0.09] bg-white shadow-[0_2px_10px_rgba(8,34,41,0.03)]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleAreaAccordion(group.id)}
+                            aria-expanded={isExpanded}
+                            className="flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-3 text-left"
+                          >
+                            <span className="flex min-w-0 items-center gap-3">
+                              <span
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-[0_6px_14px_rgba(8,34,41,0.14)]"
+                                style={{
+                                  background: `linear-gradient(135deg, ${group.color}, #0d7c8c)`,
+                                }}
+                              >
+                                <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-extrabold leading-tight text-[#082229]">
+                                  {group.label}
+                                </span>
+                                <span className="mt-0.5 block truncate text-[11.5px] font-medium text-[#163840]/60 tabular-nums">
+                                  {group.subcategories.length}{" "}
+                                  {group.subcategories.length === 1 ? "línea" : "líneas"} ·{" "}
+                                  {group.total} productos
+                                </span>
+                              </span>
+                            </span>
+
+                            <span
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all duration-200 ${
+                                isExpanded
+                                  ? "border-[#0d7c8c]/30 bg-white text-[#0d7c8c]"
+                                  : "border-[#082229]/10 bg-[#F6FAFA] text-[#163840]/55"
+                              }`}
+                            >
+                              <ChevronDown
+                                className={`h-4 w-4 transition-transform duration-200 ${
+                                  isExpanded ? "rotate-180" : ""
+                                }`}
+                                aria-hidden="true"
+                              />
+                            </span>
+                          </button>
+
+                          <div
+                            aria-hidden={!isExpanded}
+                            inert={!isExpanded}
+                            className={`grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                              isExpanded
+                                ? "grid-rows-[1fr] opacity-100"
+                                : "grid-rows-[0fr] opacity-0"
+                            }`}
+                          >
+                            <div className="overflow-hidden">
+                              <div className="border-t border-[#082229]/[0.07] px-3 pb-3 pt-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectArea(group.id)}
+                                  className="mb-2 flex w-full cursor-pointer items-center justify-between rounded-xl bg-[#082229] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#0d7c8c]"
+                                >
+                                  <span>Ver todo en {group.label}</span>
+                                  <span className="tabular-nums text-[#a3e635]">{group.total}</span>
+                                </button>
+
+                                <div className="space-y-1.5">
+                                  {group.subcategories.map((sub) => (
+                                    <button
+                                      key={sub.name}
+                                      type="button"
+                                      onClick={() => handleSelectSubcategory(group.id, sub.name)}
+                                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#082229]/[0.08] bg-white px-3 py-2.5 text-left text-[13px] font-semibold text-[#082229] transition hover:border-[#0d7c8c]/45 hover:bg-[#F7FCFC]"
+                                    >
+                                      <span className="truncate">{sub.name}</span>
+                                      <span className="shrink-0 text-xs font-bold tabular-nums text-[#0d7c8c]">
+                                        {sub.count}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* ESCRITORIO (>=1024px): Estado inicial limpio junto al panel izquierdo */}
+                <div className="hidden h-full flex-col items-center justify-center px-6 py-12 text-center lg:flex">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F4F5] text-[#0d7c8c]">
+                    <Search className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <p className="mt-3.5 text-base font-extrabold tracking-tight text-[#082229]">
+                    Busca un producto o elige una categoría
+                  </p>
+                  <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#163840]/70">
                     Escribe arriba por nombre o marca (ej. urico biome) o selecciona un área clínica
                     a la izquierda.
-                  </span>
-                  <span className="lg:hidden">
-                    Escribe arriba por nombre o marca (ej. urico biome) o toca &ldquo;Áreas&rdquo;.
-                  </span>
-                </p>
-              </div>
+                  </p>
+                </div>
+              </>
             ) : filteredProducts.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
                 <p className="text-base font-bold text-[#082229]">
@@ -794,24 +941,30 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 sm:p-4 lg:grid-cols-3">
+              <div className="divide-y divide-[#082229]/[0.07] lg:grid lg:grid-cols-3 lg:gap-3 lg:divide-y-0 lg:p-4">
                 {paginatedProducts.map((product, idx) => {
                   const isMiddleCol = idx % 3 === 1;
+                  const isEvenMobile = idx % 2 === 1;
+                  const hideCategoryOnMobile = selectedCategory !== "all";
                   const qty = quantityByProduct.get(product.id) ?? 0;
                   const added = qty > 0;
                   return (
                     <article
                       key={product.id}
-                      className={`flex min-h-[138px] flex-col justify-between rounded-2xl border p-3.5 transition-all duration-200 ${
+                      className={`relative flex flex-row items-center justify-between gap-3 px-3.5 py-2.5 transition-colors duration-200 lg:min-h-[138px] lg:flex-col lg:items-stretch lg:justify-between lg:gap-0 lg:rounded-2xl lg:border lg:p-3.5 lg:transition-all ${
                         added
-                          ? "border-[#0d7c8c] bg-[#DFF2F5] shadow-[0_8px_22px_rgba(13,124,140,0.14)] ring-1 ring-[#0d7c8c]/25"
+                          ? "bg-[#E2F4F6] before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#0d7c8c] lg:border-[#0d7c8c] lg:bg-[#DFF2F5] lg:shadow-[0_8px_22px_rgba(13,124,140,0.14)] lg:ring-1 lg:ring-[#0d7c8c]/25 lg:before:hidden"
                           : isMiddleCol
-                            ? "border-[#35A7B4]/22 bg-gradient-to-br from-[#ECF7FA] via-[#F2FAFC] to-[#F7FCFD] shadow-[0_2px_10px_rgba(13,124,140,0.04)] hover:border-[#0d7c8c]/45 hover:shadow-[0_10px_24px_rgba(8,34,41,0.08)]"
-                            : "border-[#082229]/[0.09] bg-white shadow-[0_2px_10px_rgba(8,34,41,0.03)] hover:border-[#0d7c8c]/40 hover:shadow-[0_10px_24px_rgba(8,34,41,0.08)]"
+                            ? `${isEvenMobile ? "bg-[#F8FCFC]/75" : "bg-white"} lg:border-[#35A7B4]/22 lg:bg-gradient-to-br lg:from-[#ECF7FA] lg:via-[#F2FAFC] lg:to-[#F7FCFD] lg:shadow-[0_2px_10px_rgba(13,124,140,0.04)] lg:hover:border-[#0d7c8c]/45 lg:hover:shadow-[0_10px_24px_rgba(8,34,41,0.08)]`
+                            : `${isEvenMobile ? "bg-[#F8FCFC]/75" : "bg-white"} lg:border-[#082229]/[0.09] lg:bg-white lg:shadow-[0_2px_10px_rgba(8,34,41,0.03)] lg:hover:border-[#0d7c8c]/40 lg:hover:shadow-[0_10px_24px_rgba(8,34,41,0.08)]`
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 flex-col-reverse lg:flex-none lg:flex-col">
+                        <div
+                          className={`items-center justify-between gap-2 lg:mt-0 lg:flex ${
+                            hideCategoryOnMobile ? "hidden" : "mt-0.5 flex"
+                          }`}
+                        >
                           <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-[#163840]/65">
                             <span
                               aria-hidden="true"
@@ -822,7 +975,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                           </span>
 
                           {added && (
-                            <span className="shrink-0 rounded-full bg-[#082229] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#a3e635]">
+                            <span className="hidden shrink-0 rounded-full bg-[#082229] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#a3e635] lg:inline-block">
                               {qty} u.
                             </span>
                           )}
@@ -830,13 +983,13 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
 
                         <h3
                           title={product.name}
-                          className="mt-2 line-clamp-2 text-[13.5px] font-bold leading-snug text-[#082229]"
+                          className="line-clamp-2 text-[13.5px] font-semibold leading-snug text-[#082229] lg:mt-2 lg:font-bold"
                         >
                           {product.name}
                         </h3>
                       </div>
 
-                      <div className="pt-2">
+                      <div className="shrink-0 lg:pt-2">
                         {!added ? (
                           <button
                             type="button"
@@ -847,24 +1000,25 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                                 color: product.color,
                               })
                             }
-                            className={`inline-flex h-8.5 w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#082229]/12 text-xs font-bold text-[#082229] transition hover:border-[#082229] hover:bg-[#082229] hover:text-white ${
-                              isMiddleCol ? "bg-white/90" : "bg-[#F6FAFA]"
+                            aria-label={`Agregar ${product.name}`}
+                            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center gap-1 rounded-full bg-[#E6F5F7] text-xs font-bold text-[#0b5e6b] transition hover:bg-[#082229] hover:text-white active:scale-95 lg:h-8.5 lg:w-full lg:rounded-xl lg:border lg:border-[#082229]/12 lg:text-[#082229] lg:hover:border-[#082229] ${
+                              isMiddleCol ? "lg:bg-white/90" : "lg:bg-[#F6FAFA]"
                             }`}
                           >
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            Agregar
+                            <Plus className="h-4 w-4 lg:h-3.5 lg:w-3.5" aria-hidden="true" />
+                            <span className="hidden lg:inline">Agregar</span>
                           </button>
                         ) : (
-                          <div className="inline-flex h-8.5 w-full items-center justify-between rounded-xl border border-[#0d7c8c]/35 bg-white px-1 shadow-2xs">
+                          <div className="inline-flex h-9 items-center justify-between gap-1 rounded-full bg-[#082229] px-1 text-white shadow-xs lg:h-8.5 lg:w-full lg:gap-0 lg:rounded-xl lg:border lg:border-[#0d7c8c]/35 lg:bg-white lg:text-[#082229] lg:shadow-2xs">
                             <button
                               type="button"
                               onClick={() => updateQuoteQuantity(product.id, -1)}
                               aria-label={`Restar ${product.name}`}
-                              className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-lg bg-[#F4FAFA] text-[#082229] transition hover:bg-red-50 hover:text-red-600"
+                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white/12 text-white transition hover:bg-red-500/25 hover:text-red-200 lg:h-6.5 lg:w-6.5 lg:rounded-lg lg:bg-[#F4FAFA] lg:text-[#082229] lg:hover:bg-red-50 lg:hover:text-red-600"
                             >
                               <Minus className="h-3 w-3" aria-hidden="true" />
                             </button>
-                            <span className="text-xs font-extrabold tabular-nums text-[#082229]">
+                            <span className="min-w-5 text-center text-xs font-extrabold tabular-nums text-white lg:min-w-4 lg:text-[#082229]">
                               {qty}
                             </span>
                             <button
@@ -877,7 +1031,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                                 })
                               }
                               aria-label={`Sumar ${product.name}`}
-                              className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-lg bg-[#082229] text-white transition hover:bg-[#0d7c8c]"
+                              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#85AF3D] text-white transition hover:brightness-110 lg:h-6.5 lg:w-6.5 lg:rounded-lg lg:bg-[#082229] lg:hover:bg-[#0d7c8c]"
                             >
                               <Plus className="h-3 w-3" aria-hidden="true" />
                             </button>
@@ -893,10 +1047,11 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
 
           {/* Barra fija de paginación al pie del panel central */}
           {!isIdleView && totalPages > 1 && (
-            <div className="shrink-0 border-t border-[#082229]/8 bg-white/85 px-4 py-2.5 sm:px-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium tabular-nums text-[#163840]/65">
-                  Mostrando {pageRangeStart}–{pageRangeEnd} de {filteredProducts.length}
+            <div className="shrink-0 border-t border-[#082229]/8 bg-white/90 px-3.5 py-2 sm:px-5 sm:py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold tabular-nums text-[#163840]/65">
+                  <span className="hidden sm:inline">Mostrando </span>
+                  {pageRangeStart}–{pageRangeEnd} de {filteredProducts.length}
                 </span>
 
                 <nav aria-label="Paginación del catálogo" className="inline-flex items-center gap-1">
@@ -905,7 +1060,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                     onClick={() => goToPage(safePage - 1)}
                     disabled={safePage <= 1}
                     aria-label="Página anterior"
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#082229]/12 bg-white px-2.5 text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]/50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-8.5 w-8.5 cursor-pointer items-center justify-center gap-1 rounded-full border border-[#082229]/12 bg-white text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]/50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-auto sm:rounded-xl sm:px-2.5"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="hidden sm:inline">Anterior</span>
@@ -915,7 +1070,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                     token === "ellipsis" ? (
                       <span
                         key={`ellipsis-${idx}`}
-                        className="px-1.5 text-xs font-semibold text-[#163840]/45"
+                        className="px-1 text-xs font-semibold text-[#163840]/45 sm:px-1.5"
                       >
                         …
                       </span>
@@ -925,7 +1080,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                         type="button"
                         onClick={() => goToPage(token)}
                         aria-current={token === safePage ? "page" : undefined}
-                        className={`inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-xl px-2 text-xs font-bold tabular-nums transition ${
+                        className={`inline-flex h-8.5 min-w-8.5 cursor-pointer items-center justify-center rounded-full px-2 text-xs font-bold tabular-nums transition sm:h-8 sm:min-w-8 sm:rounded-xl ${
                           token === safePage
                             ? "bg-[#082229] text-white shadow-2xs"
                             : "text-[#163840]/80 hover:bg-[#082229]/[0.06] hover:text-[#082229]"
@@ -941,7 +1096,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                     onClick={() => goToPage(safePage + 1)}
                     disabled={safePage >= totalPages}
                     aria-label="Página siguiente"
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#082229]/12 bg-white px-2.5 text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]/50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-8.5 w-8.5 cursor-pointer items-center justify-center gap-1 rounded-full border border-[#082229]/12 bg-white text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]/50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-auto sm:rounded-xl sm:px-2.5"
                   >
                     <span className="hidden sm:inline">Siguiente</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -961,49 +1116,77 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
         </aside>
       </div>
 
-      {/* MÓVIL: Barra inferior fija con el número de productos que abre la cotización */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#061820]/96 px-4 py-2.5 text-white shadow-[0_-10px_30px_rgba(4,17,22,0.35)] backdrop-blur-xl lg:hidden">
+      {/* MÓVIL: Barra inferior flotante en flujo flex (nunca tapa paginación ni el último producto) */}
+      <div className="relative z-30 shrink-0 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-1 lg:hidden">
         <button
           type="button"
           onClick={() => setMobileQuoteOpen(true)}
-          className="flex w-full cursor-pointer items-center justify-between gap-3"
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-white/12 bg-gradient-to-r from-[#061820] via-[#0A2732] to-[#0E3642] px-3.5 py-2.5 text-white shadow-[0_12px_28px_rgba(4,17,22,0.3)] transition active:scale-[0.99]"
         >
-          <span className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-[#a3e635]">
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#a3e635]">
               <ClipboardList className="h-4.5 w-4.5" aria-hidden="true" />
+              {quoteStats.totalUnits > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[#85AF3D] px-1 text-[10px] font-extrabold tabular-nums text-white shadow-xs">
+                  {quoteStats.totalUnits}
+                </span>
+              )}
             </span>
-            <span className="text-left">
-              <span className="block text-sm font-extrabold leading-tight">
-                Mi cotización ({quoteStats.uniqueProducts})
+            <span className="min-w-0 text-left">
+              <span className="block truncate text-[13.5px] font-extrabold leading-tight">
+                Mi cotización
+                {quoteStats.uniqueProducts > 0 ? ` (${quoteStats.uniqueProducts})` : ""}
               </span>
-              <span className="block text-[11.5px] text-teal-200/75 tabular-nums">
+              <span className="block truncate text-[11px] text-teal-200/75 tabular-nums">
                 {quoteStats.totalUnits === 0
-                  ? "Toca para ver tu pedido"
+                  ? "Agrega productos para cotizar"
                   : `${quoteStats.totalUnits} ${
                       quoteStats.totalUnits === 1 ? "unidad" : "unidades"
-                    } · Toca para revisar y enviar`}
+                    } · Enviar por WhatsApp`}
               </span>
             </span>
           </span>
-          <span className="rounded-full bg-[#85AF3D] px-4 py-2 text-xs font-bold text-white">
+          <span
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              quoteStats.totalUnits > 0
+                ? "bg-[#85AF3D] text-white shadow-[0_6px_16px_rgba(133,175,61,0.32)]"
+                : "border border-white/15 bg-white/10 text-white"
+            }`}
+          >
             Ver lista
           </span>
         </button>
       </div>
 
-      {/* MÓVIL: Panel deslizable de Mi cotización */}
-      {mobileQuoteOpen && (
+      {/* MÓVIL: Panel deslizable animado de Mi cotización */}
+      <div
+        role="dialog"
+        aria-modal={mobileQuoteOpen}
+        aria-hidden={!mobileQuoteOpen}
+        inert={!mobileQuoteOpen}
+        aria-label="Mi cotización"
+        className={`fixed inset-0 z-50 flex items-end transition-opacity duration-300 ease-out motion-reduce:transition-none lg:hidden ${
+          mobileQuoteOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        <button
+          type="button"
+          aria-label="Cerrar cotización"
+          onClick={() => setMobileQuoteOpen(false)}
+          className="fixed inset-0 bg-[#041116]/65 backdrop-blur-xs"
+        />
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mi cotización"
-          className="fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs lg:hidden"
+          className={`relative z-10 flex h-[84dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/15 bg-gradient-to-br from-[#061820] via-[#0A2732] to-[#0E3642] text-white shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            mobileQuoteOpen ? "translate-y-0" : "translate-y-full"
+          }`}
         >
-          <div className="h-[82dvh] w-full overflow-hidden rounded-t-3xl border-t border-white/15 bg-gradient-to-br from-[#061820] via-[#0A2732] to-[#0E3642] text-white shadow-2xl">
-            {renderQuotePanelContent(true)}
-          </div>
+          <span
+            aria-hidden="true"
+            className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/20"
+          />
+          <div className="min-h-0 flex-1">{renderQuotePanelContent(true)}</div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

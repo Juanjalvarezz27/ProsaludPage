@@ -75,8 +75,8 @@ export function VialStage() {
       />
 
       {showFallback && (
-        <div className="pointer-events-none absolute inset-0 flex items-start justify-center pt-20 transition-opacity duration-500 md:items-center md:justify-end md:pr-[11vw] md:pt-0">
-          <VialFallback className="h-[220px] w-auto md:h-[430px]" />
+        <div className="pointer-events-none absolute inset-0 hidden items-center justify-end pr-[11vw] transition-opacity duration-500 lg:flex">
+          <VialFallback className="h-[430px] w-auto" />
         </div>
       )}
     </div>

@@ -61,6 +61,7 @@ interface SmoothedState {
   liquidLevel: number;
   glow: number;
   entrance: number;
+  opacity: number;
 }
 
 function captureRest(obj: THREE.Object3D | null): RestTransform | null {
@@ -168,6 +169,7 @@ export class VialEngine {
       liquidLevel: initial.liquidLevel,
       glow: initial.glow,
       entrance: 0,
+      opacity: initial.opacity,
     };
 
     this.accentLight = new THREE.PointLight("#35A7B4", 0, 12, 1.6);
@@ -582,11 +584,33 @@ export class VialEngine {
     const easedEntrance = 1 - Math.pow(1 - s.entrance, 3);
 
     const isCatalog = target.mode === "catalog";
-    const targetPtrX = this.reducedMotion || isCatalog ? 0 : this.pointerTargetX;
-    const targetPtrY = this.reducedMotion || isCatalog ? 0 : this.pointerTargetY;
+    const isMobileSlot = !isCatalog && target.mobileSlotHeightPx > 0;
+
+    // En móvil atenúa suavemente (nunca desaparece) con leve desenfoque solo al cruzar texto entre espacios
+    if (isMobileSlot) {
+      const targetOpacity = THREE.MathUtils.clamp(target.opacity, 0.28, 1);
+      s.opacity += (targetOpacity - s.opacity) * modeLerp;
+      if (this.renderer) {
+        const op = THREE.MathUtils.clamp(s.opacity, 0.28, 1);
+        const blurPx = (1 - op) * 3.2;
+        this.renderer.domElement.style.opacity = op.toFixed(3);
+        this.renderer.domElement.style.filter =
+          blurPx > 0.15 ? `blur(${blurPx.toFixed(2)}px)` : "";
+      }
+    } else {
+      s.opacity = 1;
+      if (this.renderer) {
+        this.renderer.domElement.style.opacity = "1";
+        this.renderer.domElement.style.filter = "";
+      }
+    }
+
+    const targetPtrX = this.reducedMotion || isCatalog || isMobileSlot ? 0 : this.pointerTargetX;
+    const targetPtrY = this.reducedMotion || isCatalog || isMobileSlot ? 0 : this.pointerTargetY;
     this.pointerX += (targetPtrX - this.pointerX) * pointerLerp;
     this.pointerY += (targetPtrY - this.pointerY) * pointerLerp;
 
+    // Interpolación continua y suave en escritorio y móvil (misma física y respuesta)
     s.screenX += (target.screenX - s.screenX) * posLerp;
     s.screenY += (target.screenY - s.screenY) * posLerp;
     s.scale += (target.scale - s.scale) * scaleLerp;
@@ -631,7 +655,8 @@ export class VialEngine {
     const heroPose = this.reducedMotion ? 0 : THREE.MathUtils.clamp(s.heroPose, 0, 1);
     const capOpen = THREE.MathUtils.clamp(s.capOpen, 0, 1);
 
-    // Calcular escala asegurando que el vial entero (incluyendo despiece/tapa y navbar) nunca se corte
+    // Calcular escala: en móvil ajustar al ~90% del slot real sin recortar; en desktop mantener cálculo exacto
+    const containerW = Math.max(1, this.container.clientWidth);
     const containerH = Math.max(1, this.container.clientHeight);
     const navSafeTop = isCatalog
       ? visibleHeight * 0.04
@@ -644,30 +669,48 @@ export class VialEngine {
     const modelTotalLocalH = modelTopLocal + modelBottomLocal;
     const modelRadiusLocal = 1.16 + explode * 0.16 + capOpen * 0.22;
 
-    const baseFit = isCatalog
-      ? Math.min(visibleWidth * 0.24, visibleHeight * 0.16)
-      : Math.min(visibleWidth * 0.105, visibleHeight * 0.115);
     const pulseScale = 1 + Math.max(-0.04, this.pulseAmount * 0.13);
     const entranceScale = 0.9 + easedEntrance * 0.1;
-    const desiredScale = Math.max(0.18, baseFit * s.scale * pulseScale * entranceScale);
-    const maxSafeScaleH = (availableHeight * 0.92) / modelTotalLocalH;
-    const maxSafeScaleW = (visibleWidth * 0.44) / modelRadiusLocal;
-    const finalScale = Math.min(desiredScale, maxSafeScaleH, maxSafeScaleW);
+
+    let finalScale: number;
+    if (isMobileSlot) {
+      const slotWorldH = (target.mobileSlotHeightPx / containerH) * visibleHeight;
+      const slotWorldW =
+        target.mobileSlotWidthPx > 0
+          ? (target.mobileSlotWidthPx / containerW) * visibleWidth
+          : visibleWidth * 0.85;
+      // Reservar margen interno para flotación y cubrir ~90% del espacio asignado sin recortar
+      const floatReserveLocal = 0.34;
+      const fitByH = (slotWorldH * 0.9) / (modelTotalLocalH + floatReserveLocal);
+      const fitByW = (slotWorldW * 0.92) / (modelRadiusLocal * 2);
+      finalScale = Math.max(0.08, Math.min(fitByH, fitByW) * s.scale * pulseScale * entranceScale);
+    } else {
+      const baseFit = isCatalog
+        ? Math.min(visibleWidth * 0.24, visibleHeight * 0.16)
+        : Math.min(visibleWidth * 0.105, visibleHeight * 0.115);
+      const desiredScale = Math.max(0.18, baseFit * s.scale * pulseScale * entranceScale);
+      const maxSafeScaleH = (availableHeight * 0.92) / modelTotalLocalH;
+      const maxSafeScaleW = (visibleWidth * 0.44) / modelRadiusLocal;
+      finalScale = Math.min(desiredScale, maxSafeScaleH, maxSafeScaleW);
+    }
 
     const parallaxX = this.pointerX * 0.11;
     const parallaxY = -this.pointerY * 0.07;
-    const entranceOffsetY = (1 - easedEntrance) * -0.42;
-    const floatY = this.reducedMotion ? 0 : Math.sin(elapsed * 1.35) * (isCatalog ? 0.035 : 0.05);
+    const motionAmp = isMobileSlot ? Math.min(1, finalScale * 1.1) : 1;
+    const entranceOffsetY = (1 - easedEntrance) * (isMobileSlot ? -0.18 * motionAmp : -0.42);
+    const floatY = this.reducedMotion
+      ? 0
+      : Math.sin(elapsed * 1.35) * (isCatalog ? 0.035 : 0.05) * motionAmp;
     // Balanceo fluido y visible en #grupos (activo)
-    const agitateY = agitate > 0.001 ? Math.sin(elapsed * 1.65) * 0.09 * agitate : 0;
+    const agitateY = agitate > 0.001 ? Math.sin(elapsed * 1.65) * 0.09 * agitate * motionAmp : 0;
     const agitateRotX = agitate > 0.001 ? Math.cos(elapsed * 1.3) * 0.11 * agitate : 0;
     const agitateRotZ = agitate > 0.001 ? Math.sin(elapsed * 1.65) * 0.17 * agitate : 0;
     // Levitación pausada y barrido de luz en #quienes-somos (presentación de marca)
-    const showcaseY = showcase > 0.001 ? Math.sin(elapsed * 0.95) * 0.11 * showcase : 0;
+    const showcaseY = showcase > 0.001 ? Math.sin(elapsed * 0.95) * 0.11 * showcase * motionAmp : 0;
     const showcaseRotX = showcase > 0.001 ? Math.sin(elapsed * 0.7) * 0.1 * showcase : 0;
     const showcaseRotZ = showcase > 0.001 ? Math.cos(elapsed * 0.85) * 0.08 * showcase : 0;
     // Paneo frontal 3D en Hero (±25°) manteniendo el logo ProSalud legible y vivo desde el inicio
-    const heroY = heroPose > 0.001 ? Math.sin(elapsed * 1.15) * 0.085 * heroPose : 0;
+    const heroY = heroPose > 0.001 ? Math.sin(elapsed * 1.15) * 0.085 * heroPose * motionAmp : 0;
     const heroRotX = heroPose > 0.001 ? Math.cos(elapsed * 0.95) * 0.085 * heroPose : 0;
     const heroRotY = heroPose > 0.001 ? Math.sin(elapsed * 0.78) * 0.44 * heroPose : 0;
     const heroRotZ = heroPose > 0.001 ? Math.sin(elapsed * 0.78 - 0.6) * 0.075 * heroPose : 0;
@@ -680,10 +723,10 @@ export class VialEngine {
       totalHoverY +
       parallaxY;
 
-    // Acotar posición horizontal y permitir recorrido vertical fluido detrás de #cotizador en Home
+    // Acotar posición horizontal; en móvil seguir la Y exacta del slot para que suba con el contenido
     const halfW = visibleWidth / 2;
     const halfH = visibleHeight / 2;
-    const sidePad = isCatalog ? 0.04 : 0.16;
+    const sidePad = isCatalog ? 0.04 : isMobileSlot ? 0.06 : 0.16;
     const minWorldX = -halfW + modelRadiusLocal * finalScale + sidePad;
     const maxWorldX = halfW - modelRadiusLocal * finalScale - sidePad;
     const minWorldY = isCatalog
@@ -693,12 +736,14 @@ export class VialEngine {
       ? halfH - navSafeTop - modelTopLocal * finalScale
       : halfH * 0.94;
 
-    const worldX =
-      minWorldX <= maxWorldX
+    const worldX = isMobileSlot
+      ? rawWorldX
+      : minWorldX <= maxWorldX
         ? THREE.MathUtils.clamp(rawWorldX, minWorldX, maxWorldX)
         : 0;
-    const worldY =
-      minWorldY <= maxWorldY
+    const worldY = isMobileSlot
+      ? rawWorldY
+      : minWorldY <= maxWorldY
         ? THREE.MathUtils.clamp(rawWorldY, minWorldY, maxWorldY)
         : (minWorldY + maxWorldY) / 2;
 
@@ -716,7 +761,8 @@ export class VialEngine {
       liquidMaterial,
     } = this.parts;
 
-    root.visible = target.visible;
+    const isVisibleNow = target.visible;
+    root.visible = isVisibleNow;
     root.position.set(worldX, worldY, 0);
     root.scale.setScalar(finalScale);
 
@@ -737,7 +783,7 @@ export class VialEngine {
     const shadowMat = contactShadow.material as THREE.MeshBasicMaterial;
     const groundY = worldY - totalHoverY - 2.08 * finalScale;
     const heightScale = 1 + Math.max(0, totalHoverY) * 0.9 + explode * 0.14;
-    contactShadow.visible = target.visible && !isCatalog;
+    contactShadow.visible = isVisibleNow && !isCatalog;
     contactShadow.position.set(worldX, groundY, -0.15);
     contactShadow.scale.set(finalScale * heightScale, finalScale * heightScale, 1);
     shadowMat.opacity =

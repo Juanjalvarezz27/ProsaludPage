@@ -109,8 +109,8 @@ export function SiteFooter() {
             </div>
           </div>
 
-          {/* Columna de navegación */}
-          <div className="lg:col-span-3">
+          {/* Columna de navegación (oculta en móvil, visible en escritorio >=1024px) */}
+          <div className="hidden lg:col-span-3 lg:block">
             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-300/80">
               Navegación
             </p>

@@ -17,10 +17,41 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "ProSalud Servicios Integrales | Todo para tu laboratorio clínico",
   description:
     "Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable en Valera, Trujillo. Arma tu lista y pide tu cotización por WhatsApp.",
+  openGraph: {
+    type: "website",
+    locale: "es_VE",
+    url: "/",
+    siteName: "ProSalud Servicios Integrales",
+    title: "ProSalud Servicios Integrales | Todo para tu laboratorio clínico",
+    description:
+      "Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable en Valera, Trujillo. Arma tu lista y cotiza por WhatsApp.",
+    images: [
+      {
+        url: "/vial-fallback.png",
+        alt: "ProSalud Servicios Integrales — Insumos y reactivos clínicos",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ProSalud Servicios Integrales | Todo para tu laboratorio clínico",
+    description:
+      "Reactivos, pruebas rápidas y ELISA, equipos e insumos clínicos en Valera, Trujillo.",
+    images: ["/vial-fallback.png"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

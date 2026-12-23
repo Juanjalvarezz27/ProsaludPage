@@ -21,6 +21,10 @@ export interface VialTarget {
   liquidColor: string;
   glow: number;
   waveStrength: number;
+  opacity: number;
+  mobileSlotHeightPx: number;
+  mobileSlotWidthPx: number;
+  mobileDockProgress: number;
 }
 
 export interface VialRuntimeStatus {
@@ -50,6 +54,10 @@ const targetState: VialTarget = {
   liquidColor: BRAND_COLORS.teal,
   glow: 0.12,
   waveStrength: 0.45,
+  opacity: 1,
+  mobileSlotHeightPx: 0,
+  mobileSlotWidthPx: 0,
+  mobileDockProgress: 0,
 };
 
 let pulseNonce = 0;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -25,12 +26,18 @@ import {
   Phone,
   Plus,
   Search,
+  SlidersHorizontal,
   Stethoscope,
   TestTube2,
   X,
 } from "lucide-react";
 import { BRAND_COLORS } from "@/data/catalog";
-import { setVialTarget } from "@/lib/vial-store";
+import { VialFallback } from "@/components/vial/VialFallback";
+import {
+  getVialRuntimeStatus,
+  setVialTarget,
+  subscribeVialStatus,
+} from "@/lib/vial-store";
 import {
   addQuoteProduct,
   buildWhatsAppQuoteUrl,
@@ -146,17 +153,17 @@ function CategoryGlyph({ name, color }: { name: string; color: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/80 shadow-[0_6px_16px_rgba(8,34,41,0.10)]"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/80 shadow-[0_6px_16px_rgba(8,34,41,0.10)] sm:h-9 sm:w-9 sm:rounded-xl lg:h-10 lg:w-10"
       style={{ backgroundColor: `${color}18`, color }}
     >
-      {icon === "test" && <TestTube2 className="h-5 w-5" strokeWidth={2} />}
-      {icon === "dna" && <Dna className="h-5 w-5" strokeWidth={2} />}
-      {icon === "droplets" && <Droplets className="h-5 w-5" strokeWidth={2} />}
-      {icon === "microscope" && <Microscope className="h-5 w-5" strokeWidth={2} />}
-      {icon === "flask" && <FlaskConical className="h-5 w-5" strokeWidth={2} />}
-      {icon === "package" && <Package className="h-5 w-5" strokeWidth={2} />}
-      {icon === "stethoscope" && <Stethoscope className="h-5 w-5" strokeWidth={2} />}
-      {icon === "activity" && <Activity className="h-5 w-5" strokeWidth={2} />}
+      {icon === "test" && <TestTube2 className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
+      {icon === "dna" && <Dna className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
+      {icon === "droplets" && <Droplets className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
+      {icon === "microscope" && <Microscope className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
+      {icon === "flask" && <FlaskConical className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
+      {icon === "package" && <Package className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
+      {icon === "stethoscope" && <Stethoscope className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
+      {icon === "activity" && <Activity className="h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5" strokeWidth={2} />}
     </span>
   );
 }
@@ -442,6 +449,32 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
   const contactRef = useRef<HTMLElement | null>(null);
   const contactVialSlotRef = useRef<HTMLDivElement | null>(null);
 
+  // Espacios reales del vial en móvil (<1024px) y referencia al botón flotante sin setState en scroll
+  const heroVialSlotRef = useRef<HTMLDivElement | null>(null);
+  const aboutVialSlotRef = useRef<HTMLDivElement | null>(null);
+  const groupsVialSlotRef = useRef<HTMLDivElement | null>(null);
+  const contactMobileVialSlotRef = useRef<HTMLDivElement | null>(null);
+  const floatingCatalogBtnRef = useRef<HTMLAnchorElement | null>(null);
+  const selectedAreaByUserRef = useRef<string | null>(null);
+
+  const vialStatus = useSyncExternalStore(
+    subscribeVialStatus,
+    getVialRuntimeStatus,
+    getVialRuntimeStatus
+  );
+  const [slowNetworkFallback, setSlowNetworkFallback] = useState(false);
+
+  useEffect(() => {
+    if (vialStatus.modelReady || vialStatus.failed || !vialStatus.webglSupported) return;
+    const timer = window.setTimeout(() => setSlowNetworkFallback(true), 3500);
+    return () => window.clearTimeout(timer);
+  }, [vialStatus.modelReady, vialStatus.failed, vialStatus.webglSupported]);
+
+  const showMobileVialFallback =
+    !vialStatus.webglSupported ||
+    vialStatus.failed ||
+    (!vialStatus.modelReady && slowNetworkFallback);
+
   const hoveredAreaRef = useRef<string | null>(null);
 
   // Agrupar los 13 tipos reales de Neon en 4 grandes áreas con cifras +N limpias
@@ -508,6 +541,29 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
   const [activeFaqIndex, setActiveFaqIndex] = useState<number>(0);
   const [quoteQuery, setQuoteQuery] = useState<string>("");
   const [quoteArea, setQuoteArea] = useState<"all" | NeonQuoteProduct["areaId"]>("all");
+  const [mobileAreaMenuOpen, setMobileAreaMenuOpen] = useState<boolean>(false);
+  const mobileAreaDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileAreaMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        mobileAreaDropdownRef.current &&
+        !mobileAreaDropdownRef.current.contains(e.target as Node)
+      ) {
+        setMobileAreaMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileAreaMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileAreaMenuOpen]);
   const quoteStats = getQuoteStats(quote);
   const quoteStatsRef = useRef(quoteStats);
   useEffect(() => {
@@ -580,7 +636,16 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
   useEffect(() => {
     let rafId: number | null = null;
 
+    interface MobileSpaceMetric {
+      active: boolean;
+      screenX: number;
+      docY: number;
+      width: number;
+      height: number;
+    }
+
     interface ScrollMetrics {
+      vw: number;
       vh: number;
       isDesktop: boolean;
       yHero: number;
@@ -592,9 +657,28 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       yContact: number;
       contactSlotX: number;
       contactSlotDocY: number;
+      heroBottom: number;
+      footerTop: number;
+      quoteTop: number;
+      quoteBottom: number;
+      mobileSpaces: {
+        hero: MobileSpaceMetric;
+        about: MobileSpaceMetric;
+        groups: MobileSpaceMetric;
+        contact: MobileSpaceMetric;
+      };
     }
 
+    const emptySpace = (fallbackX: number, fallbackDocY: number): MobileSpaceMetric => ({
+      active: false,
+      screenX: fallbackX,
+      docY: fallbackDocY,
+      width: 220,
+      height: 240,
+    });
+
     const metrics: ScrollMetrics = {
+      vw: 1280,
       vh: 900,
       isDesktop: true,
       yHero: 0,
@@ -606,6 +690,16 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       yContact: 3600,
       contactSlotX: -0.05,
       contactSlotDocY: 4050,
+      heroBottom: 900,
+      footerTop: 4800,
+      quoteTop: 2600,
+      quoteBottom: 3400,
+      mobileSpaces: {
+        hero: emptySpace(0, 280),
+        about: emptySpace(0.32, 1250),
+        groups: emptySpace(-0.32, 2350),
+        contact: emptySpace(0, 4200),
+      },
     };
 
     const measure = () => {
@@ -621,12 +715,34 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         return { top, height: r.height, bottom: top + r.height };
       };
 
+      const measureSpace = (
+        el: HTMLElement | null,
+        fallbackX: number,
+        fallbackDocY: number
+      ): MobileSpaceMetric => {
+        if (isDesktop || !el) return emptySpace(fallbackX, fallbackDocY);
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return emptySpace(fallbackX, fallbackDocY);
+        return {
+          active: true,
+          screenX: ((r.left + r.width / 2) / vw) * 2 - 1,
+          docY: r.top + sy + r.height / 2,
+          width: r.width,
+          height: r.height,
+        };
+      };
+
+      const hero = docRect(heroRef.current, 0, vh);
       const about = docRect(aboutRef.current, vh, vh * 0.9);
       const aboutContent = docRect(aboutContentRef.current, about.top + 48, vh * 0.65);
       const groups = docRect(groupsRef.current, about.bottom, vh * 0.95);
       const groupsBento = docRect(groupsBentoRef.current, groups.top + 80, vh * 0.6);
       const quoteBox = docRect(quoteSectionRef.current, groups.bottom, vh * 0.9);
       const contact = docRect(contactRef.current, quoteBox.bottom, vh * 0.9);
+      const footerEl = document.querySelector("footer");
+      const footerTop = footerEl
+        ? footerEl.getBoundingClientRect().top + sy
+        : contact.bottom;
 
       const yHero = 0;
       const yAbout = Math.max(
@@ -650,6 +766,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         }
       }
 
+      metrics.vw = vw;
       metrics.vh = vh;
       metrics.isDesktop = isDesktop;
       metrics.yHero = yHero;
@@ -661,6 +778,16 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       metrics.yContact = yContact;
       metrics.contactSlotX = contactSlotX;
       metrics.contactSlotDocY = contactSlotDocY;
+      metrics.heroBottom = hero.bottom;
+      metrics.footerTop = footerTop;
+      metrics.quoteTop = quoteBox.top;
+      metrics.quoteBottom = quoteBox.bottom;
+      metrics.mobileSpaces = {
+        hero: measureSpace(heroVialSlotRef.current, 0, hero.top + 280),
+        about: measureSpace(aboutVialSlotRef.current, 0.32, about.top + 360),
+        groups: measureSpace(groupsVialSlotRef.current, -0.32, groups.top + 280),
+        contact: measureSpace(contactMobileVialSlotRef.current, 0, contact.top + 260),
+      };
     };
 
     const evaluate = () => {
@@ -677,17 +804,274 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         yContact,
         contactSlotX,
         contactSlotDocY,
+        heroBottom,
+        footerTop,
+        quoteTop,
+        quoteBottom,
+        mobileSpaces,
       } = metrics;
 
+      // Control directo del botón flotante Catálogo en móvil (oculto en Hero y Footer sin setState)
+      const floatBtn = floatingCatalogBtnRef.current;
+      if (floatBtn) {
+        if (isDesktop) {
+          floatBtn.style.opacity = "";
+          floatBtn.style.pointerEvents = "";
+          floatBtn.style.transform = "";
+          floatBtn.removeAttribute("aria-hidden");
+          floatBtn.removeAttribute("tabindex");
+        } else {
+          const pastHero = sy >= Math.max(120, heroBottom - vh * 0.42);
+          const beforeFooter = sy + vh <= footerTop + 16;
+          const showFloat = pastHero && beforeFooter;
+          floatBtn.style.opacity = showFloat ? "1" : "0";
+          floatBtn.style.pointerEvents = showFloat ? "auto" : "none";
+          floatBtn.style.transform = showFloat
+            ? "translate3d(0, 0, 0) scale(1)"
+            : "translate3d(0, 12px, 0) scale(0.88)";
+          if (showFloat) {
+            floatBtn.removeAttribute("aria-hidden");
+            floatBtn.removeAttribute("tabindex");
+          } else {
+            floatBtn.setAttribute("aria-hidden", "true");
+            floatBtn.setAttribute("tabindex", "-1");
+          }
+        }
+      }
+
       const areasList = featuredAreasRef.current;
-      const hovered = hoveredAreaRef.current
-        ? areasList.find((a) => a.id === hoveredAreaRef.current)
+      const focusedAreaId = hoveredAreaRef.current ?? selectedAreaByUserRef.current;
+      const focusedArea = focusedAreaId
+        ? areasList.find((a) => a.id === focusedAreaId)
         : null;
-      const groupColor = hovered?.color ?? areasList[0]?.color ?? BRAND_COLORS.teal;
+      let groupColor = focusedArea?.color ?? areasList[0]?.color ?? BRAND_COLORS.teal;
 
       const qs = quoteStatsRef.current;
       const contactLevel = qs.totalUnits > 0 ? lerp(0.45, 1.0, qs.liquidLevel) : 0.96;
       const contactColor = qs.totalUnits > 0 ? qs.liquidColor : BRAND_COLORS.teal;
+
+      if (!isDesktop) {
+        const spHero = mobileSpaces.hero;
+        const spAbout = mobileSpaces.about;
+        const spGroups = mobileSpaces.groups;
+        const spContact = mobileSpaces.contact;
+
+        // Alinear los keyframes de #quienes-somos y #grupos a la altura real del slot al llegar por scroll o ancla
+        const mHeroY = 0;
+        const aboutTargetFrac = 0.36;
+        const groupsTargetFrac = 0.28;
+        const mAboutY = Math.max(mHeroY + 160, spAbout.docY - vh * aboutTargetFrac);
+        const mGroupsY = Math.max(mAboutY + 160, spGroups.docY - vh * groupsTargetFrac);
+        const mDiveInY = Math.max(mGroupsY + 160, quoteTop - vh * 0.38);
+        const mEmergeStartY = Math.max(mDiveInY + 160, quoteBottom - vh * 0.72);
+        const mBehindQuoteY = (mDiveInY + mEmergeStartY) * 0.5;
+        const mContactY = Math.max(mEmergeStartY + 140, spContact.docY - vh * 0.5);
+
+        // Si el usuario no eligió un área al tocarla, ciclar suavemente el color por las 4 áreas al bajar #grupos
+        if (!focusedArea && areasList.length >= 4) {
+          const groupSpan = Math.max(1, mDiveInY - mGroupsY);
+          const gp = clamp01((sy - (mGroupsY - vh * 0.15)) / (groupSpan * 0.85));
+          const seg = gp * (areasList.length - 1);
+          const idx0 = Math.min(areasList.length - 1, Math.floor(seg));
+          const idx1 = Math.min(areasList.length - 1, idx0 + 1);
+          groupColor = lerpHexColor(areasList[idx0].color, areasList[idx1].color, seg - idx0);
+        }
+
+        const heroScreenY = Math.max(-0.6, Math.min(0.6, -((spHero.docY / vh) * 2 - 1)));
+        const aboutScreenY = -(aboutTargetFrac * 2 - 1) - 0.02;
+        const groupsScreenY = -(groupsTargetFrac * 2 - 1);
+        const liveContactY = -(((spContact.docY - sy) / vh) * 2 - 1);
+        const slotRefHeight = Math.max(200, spHero.height || 230);
+        const slotRefWidth = Math.max(180, spHero.width || 220);
+        const aboutScale = Math.min(0.75, Math.max(0.64, ((spAbout.height || 188) - 12) / slotRefHeight));
+        const groupsScale = Math.min(
+          0.74,
+          Math.max(0.62, ((spGroups.height || 172) - 8) / slotRefHeight)
+        );
+
+        const mobileKeyframes: VialPoseKeyframe[] = [
+          {
+            y: mHeroY,
+            screenX: spHero.screenX,
+            screenY: heroScreenY,
+            scale: 1.0,
+            rotX: 0.05,
+            rotY: 0,
+            rotZ: -0.02,
+            spinSpeed: 0,
+            agitate: 0,
+            showcase: 0,
+            heroPose: 1,
+            liquidLevel: 0.92,
+            liquidColor: BRAND_COLORS.teal,
+            glow: 0.16,
+            waveStrength: 0.78,
+          },
+          {
+            y: mAboutY,
+            screenX: spAbout.screenX,
+            screenY: aboutScreenY,
+            scale: aboutScale,
+            rotX: 0.06,
+            rotY: 0.35,
+            rotZ: -0.02,
+            spinSpeed: 0.34,
+            agitate: 0,
+            showcase: 1,
+            heroPose: 0,
+            liquidLevel: 0.94,
+            liquidColor: "#073A46",
+            glow: 0.04,
+            waveStrength: 0.74,
+          },
+          {
+            y: mGroupsY,
+            screenX: spGroups.screenX,
+            screenY: groupsScreenY,
+            scale: groupsScale,
+            rotX: 0.08,
+            rotY: 0.75,
+            rotZ: 0,
+            spinSpeed: 0.58,
+            agitate: 1,
+            showcase: 0,
+            heroPose: 0,
+            liquidLevel: 0.92,
+            liquidColor: groupColor,
+            glow: 0.24,
+            waveStrength: 0.95,
+          },
+          {
+            y: mDiveInY,
+            screenX: -0.14,
+            screenY: -0.58,
+            scale: 0.74,
+            rotX: 0.26,
+            rotY: 0.45,
+            rotZ: -0.14,
+            spinSpeed: 0.12,
+            agitate: 0,
+            showcase: 0,
+            heroPose: 0,
+            liquidLevel: 0.92,
+            liquidColor: groupColor,
+            glow: 0.06,
+            waveStrength: 0.85,
+          },
+          {
+            y: mBehindQuoteY,
+            screenX: spContact.screenX,
+            screenY: 0,
+            scale: 0.7,
+            rotX: 0,
+            rotY: 0.15,
+            rotZ: 0,
+            spinSpeed: 0,
+            agitate: 0,
+            showcase: 0,
+            heroPose: 0.5,
+            liquidLevel: contactLevel,
+            liquidColor: contactColor,
+            glow: 0.06,
+            waveStrength: 0.85,
+          },
+          {
+            y: mEmergeStartY,
+            screenX: spContact.screenX,
+            screenY: 0.36,
+            scale: 0.76,
+            rotX: -0.14,
+            rotY: 0,
+            rotZ: 0.06,
+            spinSpeed: 0,
+            agitate: 0,
+            showcase: 0,
+            heroPose: 1,
+            liquidLevel: contactLevel,
+            liquidColor: contactColor,
+            glow: 0.08,
+            waveStrength: 0.85,
+          },
+          {
+            y: mContactY,
+            screenX: spContact.screenX,
+            screenY: liveContactY,
+            scale: 0.95,
+            rotX: 0.05,
+            rotY: 0,
+            rotZ: 0,
+            spinSpeed: 0,
+            agitate: 0,
+            showcase: 0,
+            heroPose: 1,
+            liquidLevel: contactLevel,
+            liquidColor: contactColor,
+            glow: 0.24,
+            waveStrength: 0.66,
+          },
+        ];
+
+        let ma = mobileKeyframes[0];
+        let mb = mobileKeyframes[0];
+        let mt = 0;
+
+        if (sy <= mobileKeyframes[0].y) {
+          ma = mobileKeyframes[0];
+          mb = mobileKeyframes[0];
+          mt = 0;
+        } else if (sy >= mobileKeyframes[mobileKeyframes.length - 1].y) {
+          ma = mobileKeyframes[mobileKeyframes.length - 1];
+          mb = mobileKeyframes[mobileKeyframes.length - 1];
+          mt = 1;
+        } else {
+          for (let i = 0; i < mobileKeyframes.length - 1; i++) {
+            const cur = mobileKeyframes[i];
+            const next = mobileKeyframes[i + 1];
+            if (sy >= cur.y && sy <= next.y) {
+              ma = cur;
+              mb = next;
+              mt = smoothstep((sy - cur.y) / Math.max(1, next.y - cur.y));
+              break;
+            }
+          }
+        }
+
+        // Mantener 100% nítido dentro de los 4 espacios y atenuar suavemente (~0.32) al cruzar texto suelto
+        const heroPresence = 1 - smoothstep((sy - 40) / Math.max(120, vh * 0.24));
+        const aboutPresence = 1 - smoothstep(Math.abs(sy - mAboutY) / Math.max(150, vh * 0.28));
+        const groupsPresence = 1 - smoothstep(Math.abs(sy - mGroupsY) / Math.max(150, vh * 0.28));
+        const contactPresence = smoothstep(
+          (sy - (mEmergeStartY + 30)) / Math.max(90, mContactY - mEmergeStartY)
+        );
+        const spaceFocus = Math.max(heroPresence, aboutPresence, groupsPresence, contactPresence);
+        const mobileTransitOpacity = lerp(0.32, 1.0, spaceFocus);
+
+        setVialTarget({
+          mode: "home",
+          visible: true,
+          screenX: lerp(ma.screenX, mb.screenX, mt),
+          screenY: lerp(ma.screenY, mb.screenY, mt),
+          scale: lerp(ma.scale, mb.scale, mt),
+          rotX: lerp(ma.rotX, mb.rotX, mt),
+          rotY: lerp(ma.rotY, mb.rotY, mt),
+          rotZ: lerp(ma.rotZ, mb.rotZ, mt),
+          spinSpeed: lerp(ma.spinSpeed, mb.spinSpeed, mt),
+          explode: 0,
+          agitate: lerp(ma.agitate, mb.agitate, mt),
+          showcase: lerp(ma.showcase, mb.showcase, mt),
+          heroPose: lerp(ma.heroPose, mb.heroPose, mt),
+          capOpen: 0,
+          liquidLevel: lerp(ma.liquidLevel, mb.liquidLevel, mt),
+          liquidColor: lerpHexColor(ma.liquidColor, mb.liquidColor, mt),
+          glow: lerp(ma.glow, mb.glow, mt),
+          waveStrength: lerp(ma.waveStrength, mb.waveStrength, mt),
+          opacity: mobileTransitOpacity,
+          mobileSlotHeightPx: slotRefHeight,
+          mobileSlotWidthPx: slotRefWidth,
+          mobileDockProgress: 0,
+        });
+        return;
+      }
 
       // Posición Y en pantalla del hueco de #contacto calculada sin reflow
       const liveContactSlotY = Math.max(
@@ -695,198 +1079,127 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         Math.min(0.78, -(((contactSlotDocY - sy) / vh) * 2 - 1))
       );
 
-      const keyframes: VialPoseKeyframe[] = isDesktop
-        ? [
-            {
-              y: yHero,
-              screenX: 0,
-              screenY: 0.02,
-              scale: 1.16,
-              rotX: 0.05,
-              rotY: 0,
-              rotZ: -0.02,
-              spinSpeed: 0,
-              agitate: 0,
-              showcase: 0,
-              heroPose: 1,
-              liquidLevel: 0.92,
-              liquidColor: BRAND_COLORS.teal,
-              glow: 0.16,
-              waveStrength: 0.78,
-            },
-            {
-              y: yAbout,
-              screenX: 0.54,
-              screenY: 0.0,
-              scale: 0.9,
-              rotX: 0.06,
-              rotY: 0.35,
-              rotZ: -0.02,
-              spinSpeed: 0.34,
-              agitate: 0,
-              showcase: 1,
-              heroPose: 0,
-              liquidLevel: 0.94,
-              liquidColor: "#073A46",
-              glow: 0.04,
-              waveStrength: 0.74,
-            },
-            {
-              y: yGroups,
-              screenX: -0.68,
-              screenY: 0.04,
-              scale: 0.72,
-              rotX: 0.08,
-              rotY: 0.75,
-              rotZ: 0,
-              spinSpeed: 0.58,
-              agitate: 1,
-              showcase: 0,
-              heroPose: 0,
-              liquidLevel: 0.92,
-              liquidColor: groupColor,
-              glow: 0.24,
-              waveStrength: 0.95,
-            },
-            {
-              y: yDiveIn,
-              screenX: -0.34,
-              screenY: -0.56,
-              scale: 0.54,
-              rotX: 0.26,
-              rotY: 0.45,
-              rotZ: -0.14,
-              spinSpeed: 0.12,
-              agitate: 0,
-              showcase: 0,
-              heroPose: 0,
-              liquidLevel: 0.92,
-              liquidColor: groupColor,
-              glow: 0.06,
-              waveStrength: 0.85,
-            },
-            {
-              y: yBehindQuote,
-              screenX: contactSlotX,
-              screenY: 0.0,
-              scale: 0.5,
-              rotX: 0,
-              rotY: 0.15,
-              rotZ: 0,
-              spinSpeed: 0,
-              agitate: 0,
-              showcase: 0,
-              heroPose: 0.5,
-              liquidLevel: contactLevel,
-              liquidColor: contactColor,
-              glow: 0.06,
-              waveStrength: 0.85,
-            },
-            {
-              y: yEmergeStart,
-              screenX: contactSlotX,
-              screenY: 0.34,
-              scale: 0.52,
-              rotX: -0.14,
-              rotY: 0,
-              rotZ: 0.06,
-              spinSpeed: 0,
-              agitate: 0,
-              showcase: 0,
-              heroPose: 1,
-              liquidLevel: contactLevel,
-              liquidColor: contactColor,
-              glow: 0.08,
-              waveStrength: 0.85,
-            },
-            {
-              y: yContact,
-              screenX: contactSlotX,
-              screenY: liveContactSlotY,
-              scale: 0.68,
-              rotX: 0.05,
-              rotY: 0,
-              rotZ: 0,
-              spinSpeed: 0,
-              agitate: 0,
-              showcase: 0,
-              heroPose: 1,
-              liquidLevel: contactLevel,
-              liquidColor: contactColor,
-              glow: 0.24,
-              waveStrength: 0.66,
-            },
-          ]
-        : [
-            {
-              y: yHero,
-              screenX: 0,
-              screenY: 0.18,
-              scale: 0.82,
-              rotX: 0.05,
-              rotY: 0,
-              rotZ: -0.02,
-              spinSpeed: 0,
-              agitate: 0,
-              showcase: 0,
-              heroPose: 1,
-              liquidLevel: 0.92,
-              liquidColor: BRAND_COLORS.teal,
-              glow: 0.16,
-              waveStrength: 0.78,
-            },
-            {
-              y: yAbout,
-              screenX: 0.62,
-              screenY: 0.42,
-              scale: 0.38,
-              rotX: 0.06,
-              rotY: 0.35,
-              rotZ: -0.02,
-              spinSpeed: 0.34,
-              agitate: 0,
-              showcase: 1,
-              heroPose: 0,
-              liquidLevel: 0.94,
-              liquidColor: "#073A46",
-              glow: 0.04,
-              waveStrength: 0.74,
-            },
-            {
-              y: yGroups,
-              screenX: 0.66,
-              screenY: 0.52,
-              scale: 0.36,
-              rotX: 0.08,
-              rotY: 0.7,
-              rotZ: 0,
-              spinSpeed: 0.5,
-              agitate: 1,
-              showcase: 0,
-              heroPose: 0,
-              liquidLevel: 0.92,
-              liquidColor: groupColor,
-              glow: 0.2,
-              waveStrength: 0.9,
-            },
-            {
-              y: yContact,
-              screenX: 0.7,
-              screenY: 0.54,
-              scale: 0.32,
-              rotX: 0.05,
-              rotY: 0,
-              rotZ: 0,
-              spinSpeed: 0,
-              agitate: 0,
-              showcase: 0,
-              heroPose: 1,
-              liquidLevel: contactLevel,
-              liquidColor: contactColor,
-              glow: 0.2,
-              waveStrength: 0.66,
-            },
-          ];
+      const keyframes: VialPoseKeyframe[] = [
+        {
+          y: yHero,
+          screenX: 0,
+          screenY: 0.02,
+          scale: 1.16,
+          rotX: 0.05,
+          rotY: 0,
+          rotZ: -0.02,
+          spinSpeed: 0,
+          agitate: 0,
+          showcase: 0,
+          heroPose: 1,
+          liquidLevel: 0.92,
+          liquidColor: BRAND_COLORS.teal,
+          glow: 0.16,
+          waveStrength: 0.78,
+        },
+        {
+          y: yAbout,
+          screenX: 0.54,
+          screenY: 0.0,
+          scale: 0.9,
+          rotX: 0.06,
+          rotY: 0.35,
+          rotZ: -0.02,
+          spinSpeed: 0.34,
+          agitate: 0,
+          showcase: 1,
+          heroPose: 0,
+          liquidLevel: 0.94,
+          liquidColor: "#073A46",
+          glow: 0.04,
+          waveStrength: 0.74,
+        },
+        {
+          y: yGroups,
+          screenX: -0.68,
+          screenY: 0.04,
+          scale: 0.72,
+          rotX: 0.08,
+          rotY: 0.75,
+          rotZ: 0,
+          spinSpeed: 0.58,
+          agitate: 1,
+          showcase: 0,
+          heroPose: 0,
+          liquidLevel: 0.92,
+          liquidColor: groupColor,
+          glow: 0.24,
+          waveStrength: 0.95,
+        },
+        {
+          y: yDiveIn,
+          screenX: -0.34,
+          screenY: -0.56,
+          scale: 0.54,
+          rotX: 0.26,
+          rotY: 0.45,
+          rotZ: -0.14,
+          spinSpeed: 0.12,
+          agitate: 0,
+          showcase: 0,
+          heroPose: 0,
+          liquidLevel: 0.92,
+          liquidColor: groupColor,
+          glow: 0.06,
+          waveStrength: 0.85,
+        },
+        {
+          y: yBehindQuote,
+          screenX: contactSlotX,
+          screenY: 0.0,
+          scale: 0.5,
+          rotX: 0,
+          rotY: 0.15,
+          rotZ: 0,
+          spinSpeed: 0,
+          agitate: 0,
+          showcase: 0,
+          heroPose: 0.5,
+          liquidLevel: contactLevel,
+          liquidColor: contactColor,
+          glow: 0.06,
+          waveStrength: 0.85,
+        },
+        {
+          y: yEmergeStart,
+          screenX: contactSlotX,
+          screenY: 0.34,
+          scale: 0.52,
+          rotX: -0.14,
+          rotY: 0,
+          rotZ: 0.06,
+          spinSpeed: 0,
+          agitate: 0,
+          showcase: 0,
+          heroPose: 1,
+          liquidLevel: contactLevel,
+          liquidColor: contactColor,
+          glow: 0.08,
+          waveStrength: 0.85,
+        },
+        {
+          y: yContact,
+          screenX: contactSlotX,
+          screenY: liveContactSlotY,
+          scale: 0.68,
+          rotX: 0.05,
+          rotY: 0,
+          rotZ: 0,
+          spinSpeed: 0,
+          agitate: 0,
+          showcase: 0,
+          heroPose: 1,
+          liquidLevel: contactLevel,
+          liquidColor: contactColor,
+          glow: 0.24,
+          waveStrength: 0.66,
+        },
+      ];
 
       let a = keyframes[0];
       let b = keyframes[0];
@@ -932,6 +1245,10 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         liquidColor: lerpHexColor(a.liquidColor, b.liquidColor, t),
         glow: lerp(a.glow, b.glow, t),
         waveStrength: lerp(a.waveStrength, b.waveStrength, t),
+        opacity: 1,
+        mobileSlotHeightPx: 0,
+        mobileSlotWidthPx: 0,
+        mobileDockProgress: 0,
       });
     };
 
@@ -966,9 +1283,12 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
     };
   }, []);
 
-  const handleAreaFocus = (areaId: string | null) => {
+  const handleAreaFocus = (areaId: string | null, persistSelection = false) => {
     hoveredAreaRef.current = areaId;
     if (areaId) {
+      if (persistSelection) {
+        selectedAreaByUserRef.current = areaId;
+      }
       const selected = featuredAreas.find((a) => a.id === areaId);
       if (selected) {
         setActiveAreaId(selected.id);
@@ -989,12 +1309,12 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         >
           <div className="pointer-events-none absolute left-[45%] top-[24%] h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/20 blur-3xl lg:left-[47%] lg:top-[42%] lg:h-[360px] lg:w-[360px]" />
           <div className="pointer-events-none absolute left-[55%] top-[34%] h-[240px] w-[240px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-lime-400/15 blur-3xl lg:left-[54%] lg:top-[56%] lg:h-[330px] lg:w-[330px]" />
-          <div className="pointer-events-none absolute left-1/2 top-[43%] h-10 w-44 -translate-x-1/2 rounded-full bg-black/55 blur-2xl lg:top-[73%] lg:h-12 lg:w-64" />
+          <div className="pointer-events-none absolute left-1/2 top-[43%] hidden h-10 w-44 -translate-x-1/2 rounded-full bg-black/55 blur-2xl lg:block lg:top-[73%] lg:h-12 lg:w-64" />
           <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#35A7B4]/40 to-transparent" />
         </div>
 
-        <div className="relative z-20 mx-auto flex min-h-svh w-full max-w-7xl flex-col justify-center px-6 pb-16 pt-28 sm:px-8 lg:px-10 lg:py-24">
-          <div className="grid items-center gap-8 pt-[215px] text-center sm:pt-[240px] lg:grid-cols-[1.3fr_0.85fr_1.15fr] lg:gap-8 lg:pt-0 lg:text-left">
+        <div className="relative z-20 mx-auto flex min-h-svh w-full max-w-7xl flex-col justify-center px-6 pb-14 pt-24 sm:px-8 sm:pb-16 sm:pt-28 lg:px-10 lg:py-24">
+          <div className="grid items-center gap-6 text-center sm:gap-8 lg:grid-cols-[1.3fr_0.85fr_1.15fr] lg:gap-8 lg:pt-0 lg:text-left">
             <div className="flex flex-col items-center translate-y-0 lg:items-start lg:-translate-y-3">
               <p className="inline-flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-cyan-200/80">
                 <span
@@ -1004,24 +1324,32 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                 Desde Valera, Trujillo
               </p>
 
-              <h1 className="mt-4 text-4xl font-extrabold leading-[1.04] tracking-[-0.025em] text-white sm:text-5xl lg:text-[2.85rem] xl:text-[3.3rem]">
-                <span className="block whitespace-nowrap">Tu laboratorio,</span>
-                <span className="block whitespace-nowrap bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent">
+              <h1 className="mt-4 text-[clamp(1.9rem,8.4vw,2.75rem)] font-extrabold leading-[1.04] tracking-[-0.025em] text-white sm:text-5xl lg:text-[2.85rem] xl:text-[3.3rem]">
+                <span className="block lg:whitespace-nowrap">Tu laboratorio,</span>
+                <span className="block bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent lg:whitespace-nowrap">
                   bien abastecido.
                 </span>
               </h1>
 
-              <ul className="mt-9 flex flex-col items-center gap-2.5 text-sm font-medium text-white/80 lg:items-start">
-                <li className="inline-flex items-center gap-2.5">
-                  <Check className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+              {/* Espacio real móvil del vial 3D entre el título y la descripción/checks */}
+              <div
+                ref={heroVialSlotRef}
+                className="relative my-2 flex h-[230px] w-full items-center justify-center lg:hidden"
+              >
+                {showMobileVialFallback && <VialFallback className="h-[88%] w-auto" />}
+              </div>
+
+              <ul className="mt-1 grid w-full max-w-[340px] grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/12 bg-[#061820]/82 py-2.5 text-[11px] font-medium leading-tight text-white/90 backdrop-blur-md lg:mt-9 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:items-start lg:gap-2.5 lg:divide-x-0 lg:rounded-none lg:border-0 lg:bg-transparent lg:py-0 lg:text-sm lg:leading-normal lg:text-white/80 lg:backdrop-blur-none">
+                <li className="flex flex-col items-center justify-center gap-1 px-2 text-center lg:inline-flex lg:flex-row lg:gap-2.5 lg:px-0 lg:text-left">
+                  <Check className="h-3.5 w-3.5 shrink-0 text-cyan-300 lg:h-4 lg:w-4" aria-hidden="true" />
                   <span>Insumos clínicos</span>
                 </li>
-                <li className="inline-flex items-center gap-2.5">
-                  <Check className="h-4 w-4 shrink-0 text-lime-400" aria-hidden="true" />
+                <li className="flex flex-col items-center justify-center gap-1 px-2 text-center lg:inline-flex lg:flex-row lg:gap-2.5 lg:px-0 lg:text-left">
+                  <Check className="h-3.5 w-3.5 shrink-0 text-lime-400 lg:h-4 lg:w-4" aria-hidden="true" />
                   <span>Cotización rápida</span>
                 </li>
-                <li className="inline-flex items-center gap-2.5">
-                  <Check className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                <li className="flex flex-col items-center justify-center gap-1 px-2 text-center lg:inline-flex lg:flex-row lg:gap-2.5 lg:px-0 lg:text-left">
+                  <Check className="h-3.5 w-3.5 shrink-0 text-cyan-300 lg:h-4 lg:w-4" aria-hidden="true" />
                   <span>Asesoría directa</span>
                 </li>
               </ul>
@@ -1030,16 +1358,16 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
             <div aria-hidden="true" className="hidden lg:block" />
 
             <div className="flex flex-col items-center translate-y-0 lg:items-start lg:translate-y-4">
-              <p className="max-w-[360px] text-base leading-[1.6] text-white/80 sm:text-[1.1rem]">
+              <p className="max-w-[340px] text-[14.5px] leading-[1.6] text-white/90 [text-shadow:0_2px_14px_rgba(4,17,22,0.88)] sm:text-base lg:max-w-[360px] lg:text-[1.1rem] lg:text-white/80 lg:[text-shadow:none]">
                 Reactivos, pruebas, equipos y material descartable de{" "}
                 <span className="font-semibold text-[#38bdf8]">respaldo clínico</span>, listos para
                 equipar tu laboratorio.
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start xl:flex-nowrap">
+              <div className="mt-5 grid w-full max-w-[340px] grid-cols-2 gap-2.5 lg:mt-6 lg:flex lg:w-auto lg:max-w-none lg:flex-wrap lg:items-center lg:justify-start lg:gap-3 xl:flex-nowrap">
                 <Link
                   href="/catalogo"
-                  className="group inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-white px-5 text-sm font-bold text-[#06161C] shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:bg-cyan-50 active:scale-[0.98]"
+                  className="group inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-white px-3.5 text-sm font-bold text-[#06161C] shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:bg-cyan-50 active:scale-[0.98] lg:px-5"
                 >
                   Ver catálogo
                   <ArrowRight className="h-4 w-4 text-[#1A6B78] transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -1049,16 +1377,16 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                   href={HERO_WHATSAPP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[#85AF3D] px-5 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(0,0,0,0.25)] transition hover:bg-[#759E31] active:scale-[0.98]"
+                  className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#85AF3D] px-3.5 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(0,0,0,0.25)] transition hover:bg-[#759E31] active:scale-[0.98] lg:px-5"
                 >
                   <MessageCircle className="h-4 w-4 text-white" />
                   Cotizar
                 </a>
               </div>
 
-              <ul className="mt-8 flex flex-col items-center gap-2.5 text-sm font-medium text-white/80 lg:items-start">
-                <li className="inline-flex items-center gap-2.5">
-                  <Clock className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+              <ul className="mt-5 flex w-full max-w-[340px] flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-white/12 bg-[#061820]/84 px-4 py-3 text-xs font-medium text-white/90 backdrop-blur-md lg:mt-8 lg:w-auto lg:max-w-none lg:flex-col lg:flex-nowrap lg:items-start lg:gap-2.5 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:text-sm lg:text-white/80 lg:backdrop-blur-none">
+                <li className="inline-flex w-full items-center justify-center gap-2 border-b border-white/10 pb-2 text-white/75 lg:w-auto lg:justify-start lg:gap-2.5 lg:border-0 lg:pb-0 lg:text-white/80">
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-cyan-300 lg:h-4 lg:w-4" aria-hidden="true" />
                   <span>8:00 a.m. – 6:00 p.m.</span>
                 </li>
                 <li>
@@ -1066,9 +1394,9 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                     href={HERO_WHATSAPP_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2.5 text-white/90 transition hover:text-[#A3D64E]"
+                    className="inline-flex items-center gap-2 text-white/90 transition hover:text-[#A3D64E] lg:gap-2.5"
                   >
-                    <Phone className="h-4 w-4 shrink-0 text-lime-400" aria-hidden="true" />
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-lime-400 lg:h-4 lg:w-4" aria-hidden="true" />
                     <span>0412-2230842</span>
                   </a>
                 </li>
@@ -1077,7 +1405,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                     href={INSTAGRAM_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2.5 text-white/80 transition hover:text-cyan-300"
+                    className="inline-flex items-center gap-2 text-white/80 transition hover:text-cyan-300 lg:gap-2.5"
                   >
                     <svg
                       viewBox="0 0 24 24"
@@ -1086,7 +1414,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className="h-4 w-4 shrink-0 text-cyan-300"
+                      className="h-3.5 w-3.5 shrink-0 text-cyan-300 lg:h-4 lg:w-4"
                       aria-hidden="true"
                     >
                       <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
@@ -1100,7 +1428,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
             </div>
           </div>
 
-          <div className="mt-10 flex justify-center lg:absolute lg:inset-x-0 lg:bottom-7 lg:mt-0">
+          <div className="mt-7 flex justify-center lg:absolute lg:inset-x-0 lg:bottom-7 lg:mt-0">
             <a
               href="#quienes-somos"
               className="group inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-teal-200/60 transition hover:text-white"
@@ -1113,7 +1441,11 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       </section>
 
       {/* 2. QUIÉNES SOMOS + CIFRAS REALES INTEGRADAS */}
-      <section id="quienes-somos" ref={aboutRef} className="relative overflow-hidden">
+      <section
+        id="quienes-somos"
+        ref={aboutRef}
+        className="relative scroll-mt-[-5.5rem] overflow-hidden lg:scroll-mt-0"
+      >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#D4E7E8] via-[#D2E6DC] to-[#D4E6C6]"
@@ -1136,21 +1468,32 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                 ¿Quiénes somos?
               </p>
 
-              <h2 className="mt-3.5 text-4xl font-extrabold leading-[1.04] tracking-[-0.028em] text-[#082229] sm:text-5xl xl:text-[3.2rem]">
+              <h2 className="mt-3.5 text-[clamp(1.85rem,7.8vw,2.35rem)] font-extrabold leading-[1.04] tracking-[-0.028em] text-[#082229] sm:text-5xl xl:text-[3.2rem]">
                 <span className="text-[#1F97A6]">Pro</span>
                 <span className="text-[#77A32E]">Salud</span>, abastecimiento real para tu
                 laboratorio.
               </h2>
 
-              <p className="mt-5 max-w-[540px] text-base font-normal leading-[1.75] text-[#163840]/80 text-pretty sm:text-[1.0625rem]">
-                Desde <span className="font-semibold text-[#0d7c8c]">Valera, Trujillo</span>,
-                acompañamos el trabajo diario de laboratorios clínicos, consultorios y centros de
-                salud con insumos confiables, variedad real y atención cercana.
-              </p>
+              {/* En móvil: párrafo a la izquierda y espacio del vial a la derecha para eliminar el hueco vacío */}
+              <div className="mt-4 flex items-center gap-3.5 lg:mt-5 lg:block">
+                <p className="min-w-0 flex-1 text-[14.5px] font-normal leading-[1.65] text-[#163840]/85 text-pretty sm:text-base lg:max-w-[540px] lg:text-[1.0625rem] lg:leading-[1.75] lg:text-[#163840]/80">
+                  Desde <span className="font-semibold text-[#0d7c8c]">Valera, Trujillo</span>,
+                  acompañamos el trabajo diario de laboratorios clínicos, consultorios y centros de
+                  salud con insumos confiables, variedad real y atención cercana.
+                </p>
+
+                <div
+                  ref={aboutVialSlotRef}
+                  aria-hidden="true"
+                  className="relative h-[188px] w-[124px] shrink-0 sm:h-[212px] sm:w-[154px] lg:hidden"
+                >
+                  <div className="pointer-events-none absolute left-1/2 top-1/2 h-[170px] w-[170px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/45 blur-3xl" />
+                </div>
+              </div>
 
               {/* Micro-bento compacto 2 + 1 */}
-              <div className="mt-6 grid max-w-[660px] grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl border border-white/75 bg-white/55 p-4 backdrop-blur-md transition-colors hover:bg-white/75">
+              <div className="mt-5 grid max-w-[660px] grid-cols-1 gap-3 sm:grid-cols-2 lg:mt-6">
+                <div className="rounded-2xl border border-white/80 bg-white/82 p-4 backdrop-blur-md transition-colors hover:bg-white/90 lg:border-white/75 lg:bg-white/55 lg:hover:bg-white/75">
                   <div className="flex items-center gap-2">
                     <span
                       aria-hidden="true"
@@ -1166,7 +1509,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-white/75 bg-white/55 p-4 backdrop-blur-md transition-colors hover:bg-white/75">
+                <div className="rounded-2xl border border-white/80 bg-white/82 p-4 backdrop-blur-md transition-colors hover:bg-white/90 lg:border-white/75 lg:bg-white/55 lg:hover:bg-white/75">
                   <div className="flex items-center gap-2">
                     <span
                       aria-hidden="true"
@@ -1290,44 +1633,57 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         </div>
 
         <div className="relative z-20 mx-auto max-w-7xl px-6 py-12 sm:px-8 lg:px-10 lg:py-14">
-          {/* Encabezado editorial a ancho completo */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="max-w-2xl">
-              <p className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.2em] text-cyan-300/90">
-                <span
-                  className="h-[2px] w-7 rounded-full bg-gradient-to-r from-cyan-400 to-lime-400"
-                  aria-hidden="true"
-                />
-                Qué ofrecemos
-              </p>
-              <h2 className="mt-2.5 text-3xl font-extrabold leading-[1.08] tracking-[-0.025em] text-white sm:text-4xl">
-                Todo lo que mueve tu{" "}
-                <span className="bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent">
-                  laboratorio diario.
-                </span>
-              </h2>
+          {/* Encabezado editorial: en móvil empareja el vial a la izquierda con título + CTA a la derecha */}
+          <div className="flex items-center gap-3.5 lg:block">
+            <div
+              ref={groupsVialSlotRef}
+              aria-hidden="true"
+              className="relative h-[172px] w-[116px] shrink-0 sm:h-[196px] sm:w-[144px] lg:hidden"
+            >
+              <div
+                className="pointer-events-none absolute left-1/2 top-1/2 h-[160px] w-[160px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-35 blur-3xl transition-colors duration-500"
+                style={{ backgroundColor: activeArea.color }}
+              />
             </div>
 
-            <Link
-              href="/catalogo"
-              className="group inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:border-[#a3e635]/60 hover:bg-white/16 sm:self-auto sm:text-sm"
-            >
-              <span>Explorar catálogo</span>
-              <ArrowRight className="h-4 w-4 text-[#a3e635] transition-transform group-hover:translate-x-0.5" />
-            </Link>
+            <div className="flex min-w-0 flex-1 flex-col gap-3.5 lg:flex-row lg:items-end lg:justify-between lg:gap-4">
+              <div className="max-w-2xl">
+                <p className="inline-flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-300/90 lg:gap-3 lg:text-xs">
+                  <span
+                    className="h-[2px] w-6 rounded-full bg-gradient-to-r from-cyan-400 to-lime-400 lg:w-7"
+                    aria-hidden="true"
+                  />
+                  Qué ofrecemos
+                </p>
+                <h2 className="mt-2 text-[1.45rem] font-extrabold leading-[1.1] tracking-[-0.025em] text-white sm:text-3xl lg:mt-2.5 lg:text-4xl lg:leading-[1.08]">
+                  Todo lo que mueve tu{" "}
+                  <span className="bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent">
+                    laboratorio diario.
+                  </span>
+                </h2>
+              </div>
+
+              <Link
+                href="/catalogo"
+                className="group inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-md transition hover:border-[#a3e635]/60 hover:bg-white/16 lg:self-auto lg:px-4 lg:text-sm"
+              >
+                <span>Explorar catálogo</span>
+                <ArrowRight className="h-4 w-4 text-[#a3e635] transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </div>
           </div>
 
           {/* Zona principal: espacio limpio para el vial (240px) + Bento 2x2 y cifras alineadas debajo */}
           <div
             ref={groupsBentoRef}
-            className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[240px_1fr] lg:items-center"
+            className="mt-5 grid grid-cols-1 gap-8 lg:mt-8 lg:grid-cols-[240px_1fr] lg:items-center"
           >
             {/* Espacio abierto sin cajas ni líneas detrás del vial 3D */}
             <div aria-hidden="true" className="hidden lg:block lg:min-h-[300px]" />
 
             <div>
               <div
-                className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4"
                 onMouseLeave={() => handleAreaFocus(null)}
               >
                 {featuredAreas.map((area) => {
@@ -1337,10 +1693,11 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                     <div
                       key={area.id}
                       onMouseEnter={() => handleAreaFocus(area.id)}
-                      className={`group relative overflow-hidden rounded-3xl border p-6 backdrop-blur-md transition-all duration-300 ${
+                      onClick={() => handleAreaFocus(area.id, true)}
+                      className={`group relative overflow-hidden rounded-3xl border p-5 backdrop-blur-md transition-all duration-300 lg:p-6 ${
                         isSelected
-                          ? "border-white/25 bg-white/[0.09] shadow-[0_18px_40px_rgba(0,0,0,0.28)]"
-                          : "border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]"
+                          ? "border-white/25 bg-[#08222C]/86 shadow-[0_18px_40px_rgba(0,0,0,0.28)] lg:bg-white/[0.09]"
+                          : "border-white/12 bg-[#061820]/80 hover:border-white/25 hover:bg-[#08222C]/86 lg:border-white/10 lg:bg-white/[0.04] lg:hover:bg-white/[0.08]"
                       }`}
                     >
                       {/* Brillo radial interno sutil en la esquina superior derecha */}
@@ -1379,7 +1736,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
               </div>
 
               {/* Barra Bento 2+2+1 unificada con el mismo radio, vidrio y ritmo que las 4 tarjetas */}
-              <div className="mt-4 grid grid-cols-3 divide-x divide-white/10 overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-r from-cyan-400/[0.08] via-white/[0.04] to-lime-400/[0.08] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+              <div className="mt-4 grid grid-cols-3 divide-x divide-white/10 overflow-hidden rounded-3xl border border-white/12 bg-[#061820]/82 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] lg:bg-gradient-to-r lg:from-cyan-400/[0.08] lg:via-white/[0.04] lg:to-lime-400/[0.08]">
                 <div className="px-3 py-4 text-center sm:px-6">
                   <p className="text-2xl font-extrabold leading-none tabular-nums tracking-tight text-cyan-300 sm:text-3xl">
                     {formatPlusCount(heroStats.totalProducts)}
@@ -1425,9 +1782,9 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_58%_54%_at_84%_18%,rgba(26,107,120,0.26),transparent_68%),radial-gradient(ellipse_62%_56%_at_14%_82%,rgba(133,175,61,0.34),transparent_66%),radial-gradient(ellipse_52%_48%_at_72%_84%,rgba(133,175,61,0.24),transparent_68%)]"
         />
 
-        <div className="relative mx-auto max-w-[1380px] px-4 py-12 sm:px-6 lg:px-8 lg:py-14">
+        <div className="relative mx-auto max-w-[1380px] px-5 py-12 sm:px-6 lg:px-8 lg:py-14">
           {/* Encabezado limpio + acceso directo al catálogo completo dedicado */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between lg:gap-3">
             <div>
               <p className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.2em] text-[#0b4f5c] sm:text-[13px]">
                 <span
@@ -1437,7 +1794,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                 Cotizador rápido
               </p>
 
-              <h2 className="mt-2 text-3xl font-extrabold leading-[1.06] tracking-[-0.028em] text-[#082229] sm:text-4xl">
+              <h2 className="mt-2 text-[1.75rem] font-extrabold leading-[1.08] tracking-[-0.028em] text-[#082229] sm:text-4xl lg:leading-[1.06]">
                 Busca puntual o explora por{" "}
                 <span className="bg-gradient-to-r from-[#0284c7] via-[#0d9488] to-[#65a30d] bg-clip-text text-transparent">
                   categoría y marca.
@@ -1447,7 +1804,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
 
             <Link
               href="/catalogo"
-              className="group inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full bg-[#082229] px-5 py-2.5 text-xs font-bold text-white shadow-[0_10px_24px_rgba(8,34,41,0.18)] transition hover:bg-[#0d7c8c] sm:self-auto sm:text-sm"
+              className="group inline-flex w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#082229] px-5 py-3 text-xs font-bold text-white shadow-[0_10px_24px_rgba(8,34,41,0.18)] transition hover:bg-[#0d7c8c] sm:w-auto sm:justify-start sm:self-auto sm:py-2.5 sm:text-sm"
             >
               <span>Abrir catálogo completo ({formatPlusCount(heroStats.totalProducts)})</span>
               <ArrowRight
@@ -1458,22 +1815,24 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           </div>
 
           {/* Consola Express: Buscador directo + vista previa de categorías/marcas */}
-          <div className="mt-6 grid grid-cols-1 gap-6 lg:items-start">
+          <div className="mt-5 grid grid-cols-1 gap-6 lg:mt-6 lg:items-start">
             {/* Buscador instantáneo + directorio limpio de categorías/marcas */}
-            <div className="rounded-3xl border border-white/90 bg-white/78 p-4 shadow-[0_20px_50px_rgba(8,34,41,0.08)] backdrop-blur-xl sm:p-6">
+            <div className="rounded-3xl border border-white/90 bg-white/82 p-3.5 shadow-[0_20px_50px_rgba(8,34,41,0.08)] backdrop-blur-xl sm:p-6 lg:bg-white/78">
               {/* Buscador instantáneo protagonista */}
               <div className="relative">
                 <Search
-                  className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#0d7c8c]"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#0d7c8c] lg:left-4"
                   aria-hidden="true"
                 />
                 <input
+                  id="home-quick-search"
+                  name="q"
                   type="text"
                   value={quoteQuery}
                   onChange={(e) => setQuoteQuery(e.target.value)}
-                  placeholder="Escribe lo que buscas (ej. Glucosa, ELISA, Wiener Lab, Agar, Pipeta)..."
+                  placeholder="Buscar producto o marca (ej. Glucosa, ELISA)..."
                   aria-label="Buscador rápido de productos"
-                  className="h-13 w-full rounded-2xl border border-[#082229]/12 bg-white pl-12 pr-11 text-sm font-medium text-[#082229] placeholder:text-[#163840]/45 shadow-[0_4px_16px_rgba(8,34,41,0.05)] outline-none transition focus:border-[#0d7c8c] focus:ring-2 focus:ring-[#35A7B4]/20"
+                  className="h-12 w-full rounded-2xl border border-[#082229]/12 bg-white pl-11 pr-10 text-sm font-medium text-[#082229] placeholder:text-[#163840]/45 shadow-[0_4px_16px_rgba(8,34,41,0.05)] outline-none transition focus:border-[#0d7c8c] focus:ring-2 focus:ring-[#35A7B4]/20 lg:h-13 lg:pl-12 lg:pr-11"
                 />
                 {quoteQuery && (
                   <button
@@ -1487,8 +1846,92 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                 )}
               </div>
 
-              {/* Pestañas rápidas por línea clínica */}
-              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+              {/* Desplegable moderno de áreas en móvil (<1024px) */}
+              <div ref={mobileAreaDropdownRef} className="mt-3 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileAreaMenuOpen((prev) => !prev)}
+                  aria-expanded={mobileAreaMenuOpen}
+                  aria-haspopup="listbox"
+                  className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border border-[#082229]/12 bg-[#F4FAFA] px-3.5 text-left transition hover:border-[#0d7c8c]/40 hover:bg-white"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <SlidersHorizontal
+                      className="h-4 w-4 shrink-0 text-[#0d7c8c]"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate text-xs font-bold text-[#082229]">
+                      {QUOTE_AREA_FILTERS.find((f) => f.id === quoteArea)?.label ?? "Todos"}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-[#082229] px-2 py-0.5 text-[10.5px] font-bold tabular-nums text-cyan-200">
+                      {areaCounts[quoteArea]}
+                    </span>
+                  </span>
+
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-[#163840]/70 transition-transform duration-200 ${
+                      mobileAreaMenuOpen ? "rotate-180 text-[#082229]" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <div
+                  aria-hidden={!mobileAreaMenuOpen}
+                  inert={!mobileAreaMenuOpen}
+                  className={`grid origin-top transition-[grid-template-rows,opacity,transform,margin] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                    mobileAreaMenuOpen
+                      ? "mt-2 grid-rows-[1fr] translate-y-0 opacity-100"
+                      : "mt-0 grid-rows-[0fr] -translate-y-1 opacity-0"
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div
+                      role="listbox"
+                      aria-label="Filtrar por línea clínica"
+                      className="space-y-1 rounded-2xl border border-[#082229]/10 bg-white p-1.5 shadow-[0_12px_28px_rgba(8,34,41,0.10)]"
+                    >
+                      {QUOTE_AREA_FILTERS.map((f) => {
+                        const active = quoteArea === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            onClick={() => {
+                              setQuoteArea(f.id);
+                              setMobileAreaMenuOpen(false);
+                            }}
+                            className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
+                              active
+                                ? "bg-[#082229] text-white"
+                                : "text-[#163840]/85 hover:bg-[#F2F9FA] hover:text-[#082229]"
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              {active && (
+                                <Check className="h-3.5 w-3.5 text-[#a3e635]" aria-hidden="true" />
+                              )}
+                              <span>{f.label}</span>
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold tabular-nums ${
+                                active ? "text-cyan-200/90" : "text-[#163840]/45"
+                              }`}
+                            >
+                              {areaCounts[f.id]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pestañas rápidas por línea clínica (escritorio >=1024px) */}
+              <div className="mt-3.5 hidden flex-wrap items-center justify-between gap-2 lg:flex">
                 <div className="flex flex-wrap gap-1.5">
                   {QUOTE_AREA_FILTERS.map((f) => {
                     const active = quoteArea === f.id;
@@ -1644,43 +2087,43 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                   )}
                 </div>
               ) : (
-                <div className="mt-5">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#163840]/60">
+                <div className="mt-4 border-t border-[#082229]/[0.07] pt-3.5 lg:mt-5 lg:border-0 lg:pt-0">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#163840]/60 lg:text-xs">
                       Explora directamente por marca o línea
                     </p>
                     <Link
                       href={quoteArea === "all" ? "/catalogo" : `/catalogo?area=${quoteArea}`}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0d7c8c] transition hover:text-[#082229]"
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#0d7c8c] transition hover:text-[#082229]"
                     >
                       Ver todas las categorías
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>
 
-                  {/* Directorio limpio de marcas y categorías que abren /catalogo ya filtrado */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {/* Directorio limpio con las 12 marcas y categorías que abren /catalogo ya filtrado */}
+                  <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-3 lg:gap-3">
                     {directoryCategories.map((cat) => (
                       <Link
                         key={cat.name}
                         href={`/catalogo?categoria=${encodeURIComponent(cat.name)}`}
-                        className="group relative flex min-h-[82px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#082229]/[0.08] bg-white/95 px-4 py-3.5 transition-[border-color,background-color] duration-200 hover:border-[#0d7c8c]/35 hover:bg-[#F7FCFC]"
+                        className="group relative flex min-h-[66px] items-center justify-between gap-1.5 overflow-hidden rounded-2xl border border-[#082229]/[0.08] bg-white/95 px-2 py-2.5 transition-[border-color,background-color] duration-200 hover:border-[#0d7c8c]/35 hover:bg-[#F7FCFC] sm:min-h-[72px] sm:gap-2.5 sm:px-3.5 sm:py-3 lg:min-h-[82px] lg:gap-3 lg:px-4 lg:py-3.5"
                       >
-                        <div className="min-w-0 pl-1">
-                          <div className="flex items-center gap-2.5">
+                        <div className="min-w-0 lg:pl-1">
+                          <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-2.5">
                             <CategoryGlyph name={cat.name} color={cat.color} />
                             <div className="min-w-0">
-                              <p className="truncate text-[14px] font-extrabold text-[#082229] transition-colors group-hover:text-[#0d7c8c]">
+                              <p className="line-clamp-2 text-[11.5px] font-extrabold leading-[1.2] text-[#082229] transition-colors group-hover:text-[#0d7c8c] sm:text-[13.5px] sm:leading-snug lg:line-clamp-none lg:truncate lg:text-[14px] lg:leading-tight">
                                 {cat.name}
                               </p>
-                              <p className="mt-1 text-[11.5px] font-semibold text-[#163840]/55 tabular-nums">
+                              <p className="mt-0.5 text-[10.5px] font-semibold text-[#163840]/55 tabular-nums sm:text-[11px] lg:mt-1 lg:text-[11.5px]">
                                 {cat.count} productos
                               </p>
                             </div>
                           </div>
                         </div>
 
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#082229]/[0.08] bg-white text-[#163840]/45 transition-[color,background-color,border-color,transform] duration-200 group-hover:border-[#0d7c8c]/25 group-hover:bg-[#E8F5F6] group-hover:text-[#0d7c8c] group-hover:translate-x-1">
+                        <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#082229]/[0.08] bg-white text-[#163840]/45 transition-[color,background-color,border-color,transform] duration-200 group-hover:border-[#0d7c8c]/25 group-hover:bg-[#E8F5F6] group-hover:text-[#0d7c8c] group-hover:translate-x-1 sm:flex">
                           <ArrowRight
                             className="h-3.5 w-3.5"
                             aria-hidden="true"
@@ -1708,9 +2151,9 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         </div>
 
         <div className="relative z-20 mx-auto max-w-7xl px-6 py-14 sm:px-8 lg:px-10 lg:py-16">
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[0.92fr_190px_1.18fr] lg:items-center lg:gap-6">
-            {/* Columna izquierda: titular editorial + tarjeta oscura "¿Otra duda?" */}
-            <div>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.92fr_190px_1.18fr] lg:items-center lg:gap-x-6 lg:gap-y-0">
+            {/* Encabezado de Preguntas */}
+            <div className="lg:col-start-1 lg:row-start-1 lg:self-end">
               <p className="inline-flex items-center gap-2.5 text-xs font-bold uppercase tracking-[0.2em] text-cyan-300/90">
                 <span
                   className="h-[3px] w-7 rounded-full bg-gradient-to-r from-cyan-400 to-lime-400"
@@ -1729,9 +2172,21 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
               <p className="mt-3 text-sm leading-relaxed text-teal-100/75 sm:text-[15px]">
                 Lo que más nos consultan antes de armar su cotización.
               </p>
+            </div>
 
-              {/* Tarjeta oscura petróleo profunda "¿Otra duda?" */}
-              <div className="relative mt-6 overflow-hidden rounded-3xl border border-cyan-300/18 bg-gradient-to-br from-[#05161D]/92 via-[#09242E]/90 to-[#0C313E]/90 p-6 text-white shadow-[0_24px_50px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl">
+            {/* Espacio real móvil del vial centrado entre el encabezado y la primera pregunta */}
+            <div
+              ref={contactMobileVialSlotRef}
+              aria-hidden="true"
+              className="relative h-[236px] w-full lg:hidden"
+            >
+              <div className="pointer-events-none absolute left-1/2 top-1/2 h-[200px] w-[200px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/20 blur-3xl" />
+              <div className="pointer-events-none absolute left-[56%] top-[60%] h-[150px] w-[150px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#a3e635]/18 blur-3xl" />
+            </div>
+
+            {/* Tarjeta oscura petróleo profunda "¿Otra duda?" (después de preguntas en móvil, columna izq. en escritorio) */}
+            <div className="order-4 lg:order-none lg:col-start-1 lg:row-start-2 lg:self-start">
+              <div className="relative mt-2 overflow-hidden rounded-3xl border border-cyan-300/18 bg-gradient-to-br from-[#05161D]/92 via-[#09242E]/90 to-[#0C313E]/90 p-6 text-white shadow-[0_24px_50px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl lg:mt-6">
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute -bottom-10 -right-6 select-none text-[160px] font-black leading-none text-[#a3e635]/10"
@@ -1819,14 +2274,14 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
             <div
               ref={contactVialSlotRef}
               aria-hidden="true"
-              className="relative hidden h-[280px] w-full lg:block"
+              className="relative hidden h-[280px] w-full lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:self-center"
             >
               <div className="pointer-events-none absolute left-1/2 top-1/2 h-[230px] w-[230px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/20 blur-3xl" />
               <div className="pointer-events-none absolute left-[56%] top-[60%] h-[170px] w-[170px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#a3e635]/18 blur-3xl" />
             </div>
 
             {/* Columna derecha: 4 tarjetas desplegables estilo oscuro/chat */}
-            <div className="space-y-3">
+            <div className="order-3 space-y-3 lg:order-none lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:self-center">
               {FAQS.map((faq, idx) => {
                 const Icon = faq.icon;
                 const isOpen = activeFaqIndex === idx;
@@ -1836,7 +2291,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                     className={`relative overflow-hidden rounded-3xl border transition-all duration-300 ease-out backdrop-blur-md ${
                       isOpen
                         ? "border-cyan-300/35 bg-[#05161D]/92 text-white shadow-[0_24px_50px_rgba(0,0,0,0.44),inset_0_1px_0_rgba(255,255,255,0.1)]"
-                        : "border-white/14 bg-white/[0.07] text-white hover:border-cyan-300/35 hover:bg-white/[0.11]"
+                        : "border-white/14 bg-[#061820]/80 text-white hover:border-cyan-300/35 hover:bg-[#08222C]/86 lg:bg-white/[0.07] lg:hover:bg-white/[0.11]"
                     }`}
                   >
                     {isOpen && (
@@ -1920,18 +2375,21 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         </div>
       </section>
 
-      {/* Botón flotante de acceso rápido al catálogo (solo en la vista principal) */}
+      {/* Botón flotante de acceso rápido al catálogo: circular con ícono en móvil, píldora completa en escritorio */}
       <Link
+        ref={floatingCatalogBtnRef}
         href="/catalogo"
         aria-label="Ir al catálogo de productos"
-        className="group fixed bottom-5 right-5 z-30 inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-gradient-to-r from-[#061820]/92 via-[#0A2732]/92 to-[#0E3642]/92 py-2 pl-2 pr-4 text-white shadow-[0_14px_34px_rgba(4,17,22,0.38),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-300/50 hover:shadow-[0_18px_42px_rgba(13,124,140,0.35)] active:scale-[0.98] sm:bottom-6 sm:right-6"
+        className="group fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-gradient-to-r from-[#061820]/92 via-[#0A2732]/92 to-[#0E3642]/92 p-0 text-white shadow-[0_14px_34px_rgba(4,17,22,0.38),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-300/50 hover:shadow-[0_18px_42px_rgba(13,124,140,0.35)] active:scale-[0.98] lg:bottom-6 lg:right-6 lg:h-auto lg:w-auto lg:gap-2.5 lg:py-2 lg:pl-2 lg:pr-4"
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#2EAAB8] to-[#85AF3D] text-white shadow-[0_6px_16px_rgba(46,170,184,0.35)] transition-transform duration-300 group-hover:scale-105">
           <LayoutGrid className="h-4 w-4" aria-hidden="true" />
         </span>
-        <span className="text-sm font-bold tracking-tight text-white">Catálogo</span>
+        <span className="hidden text-sm font-bold tracking-tight text-white lg:inline">
+          Catálogo
+        </span>
         <ArrowRight
-          className="h-4 w-4 text-[#a3e635] transition-transform duration-200 group-hover:translate-x-0.5"
+          className="hidden h-4 w-4 text-[#a3e635] transition-transform duration-200 group-hover:translate-x-0.5 lg:block"
           aria-hidden="true"
         />
       </Link>
