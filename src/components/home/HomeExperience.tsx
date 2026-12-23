@@ -9,6 +9,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Clock,
   Dna,
@@ -84,19 +86,19 @@ const FAQS: FaqItem[] = [
 const EXPRESS_RESULTS_LIMIT = 8;
 const DIRECTORY_PREVIEW_LIMIT = 12;
 const GALLERY_SLIDES = [
-  { src: "/gallery/normalized/01-replacement.jpg", label: "Fibrinógeno" },
-  { src: "/gallery/normalized/02-replacement.jpg", label: "Coagulacion" },
-  { src: "/gallery/normalized/03-replacement.jpg", label: "Transaminasas" },
-  { src: "/gallery/normalized/04-replacement.jpg", label: "Citomegalovirus" },
-  { src: "/gallery/normalized/05-tiras.jpg", label: "Tiras reactivas" },
-  { src: "/gallery/normalized/06-replacement.jpg", label: "CKNAC" },
-  { src: "/gallery/normalized/07-replacement.jpg", label: "LH" },
-  { src: "/gallery/normalized/08-replacement.jpg", label: "CRP Latex" },
-  { src: "/gallery/normalized/09-replacement.jpg", label: "Trigliceridos" },
-  { src: "/gallery/normalized/10-replacement.jpg", label: "TGP / TGO" },
-  { src: "/gallery/normalized/11-replacement.jpg", label: "LH" },
-  { src: "/gallery/normalized/12-replacement.jpg", label: "Urea" },
-  { src: "/gallery/normalized/13-replacement.jpg", label: "Cloruro de Calcio" },
+  { src: "/gallery/normalized/01-replacement.jpg", label: "Fibrinógeno", tag: "Coagulación", query: "Fibrinogeno" },
+  { src: "/gallery/normalized/02-replacement.jpg", label: "Coagulación", tag: "Hematología", query: "Coagulacion" },
+  { src: "/gallery/normalized/03-replacement.jpg", label: "Transaminasas", tag: "Química clínica", query: "Transaminasa" },
+  { src: "/gallery/normalized/04-replacement.jpg", label: "Citomegalovirus", tag: "Pruebas ELISA", query: "Citomegalovirus" },
+  { src: "/gallery/normalized/05-tiras.jpg", label: "Tiras reactivas", tag: "Uroanálisis", query: "Tiras" },
+  { src: "/gallery/normalized/06-replacement.jpg", label: "CKNAC", tag: "Química clínica", query: "CKNAC" },
+  { src: "/gallery/normalized/07-replacement.jpg", label: "LH", tag: "Pruebas ELISA", query: "LH" },
+  { src: "/gallery/normalized/08-replacement.jpg", label: "CRP Latex", tag: "Serología", query: "CRP" },
+  { src: "/gallery/normalized/09-replacement.jpg", label: "Triglicéridos", tag: "Química clínica", query: "Trigliceridos" },
+  { src: "/gallery/normalized/10-replacement.jpg", label: "TGP / TGO", tag: "Química clínica", query: "TGP" },
+  { src: "/gallery/normalized/11-replacement.jpg", label: "LH", tag: "Pruebas ELISA", query: "LH" },
+  { src: "/gallery/normalized/12-replacement.jpg", label: "Urea", tag: "Química clínica", query: "Urea" },
+  { src: "/gallery/normalized/13-replacement.jpg", label: "Cloruro de Calcio", tag: "Coagulación", query: "Cloruro" },
 ] as const;
 interface FeaturedArea {
   id: string;
@@ -256,24 +258,43 @@ function FeaturedProducts() {
   };
 
   return (
-    <section aria-label="Productos destacados" className="mt-10">
-      <div className="mb-5 flex items-end justify-between gap-4">
+    <div aria-label="Productos destacados" className="mt-12 border-t border-white/10 pt-10">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="relative pl-5">
           <span
             aria-hidden="true"
-            className="absolute bottom-1 left-0 top-1 w-[3px] rounded-full bg-gradient-to-b from-[#35A7B4] to-[#85AF3D]"
+            className="absolute bottom-1 left-0 top-1 w-[3px] rounded-full bg-gradient-to-b from-cyan-400 to-[#a3e635]"
           />
-          <p className="text-[10.5px] font-extrabold uppercase tracking-[0.22em] text-[#0d7c8c]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-300/85">
             Selección ProSalud
           </p>
-          <h3 className="mt-1.5 text-[28px] font-extrabold leading-none tracking-[-0.035em] text-[#082229] sm:text-[32px]">
+          <h3 className="mt-1.5 text-[28px] font-extrabold leading-none tracking-[-0.03em] text-white sm:text-[32px]">
             Productos{" "}
-            <span className="bg-gradient-to-r from-[#0284c7] via-[#0d9488] to-[#65a30d] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent">
               destacados
             </span>
           </h3>
         </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => scrollCards(-1)}
+            aria-label="Producto anterior"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-white backdrop-blur-md transition hover:border-[#a3e635]/60 hover:bg-white/15 active:scale-95"
+          >
+            <ChevronLeft className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollCards(1)}
+            aria-label="Siguiente producto"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.08] text-white backdrop-blur-md transition hover:border-[#a3e635]/60 hover:bg-white/15 active:scale-95"
+          >
+            <ChevronRight className="h-4.5 w-4.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
+
       <div
         ref={railRef}
         onScroll={updateActiveIndex}
@@ -281,29 +302,49 @@ function FeaturedProducts() {
         onMouseLeave={() => setIsPaused(false)}
         onTouchStart={() => setIsPaused(true)}
         onTouchEnd={() => setIsPaused(false)}
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0 md:gap-4"
+        className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-4 pb-3 pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0 md:gap-4"
       >
         {GALLERY_SLIDES.map((slide) => (
           <Link
             key={slide.src}
-            href="/catalogo"
-            className="group w-[82vw] shrink-0 snap-start overflow-hidden rounded-2xl border border-[#082229]/[0.08] bg-white shadow-[0_10px_24px_rgba(8,34,41,0.06)] sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)]"
+            href={`/catalogo?q=${encodeURIComponent(slide.query)}`}
+            className="group relative aspect-[4/5] w-[80vw] shrink-0 snap-start overflow-hidden rounded-[26px] border border-white/15 bg-[#06161C] shadow-[0_18px_40px_rgba(0,0,0,0.34)] transition-all duration-500 ease-out hover:-translate-y-1.5 hover:border-cyan-300/55 hover:shadow-[0_26px_54px_rgba(0,0,0,0.48)] sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)]"
           >
-            <div className="relative aspect-[4/5] overflow-hidden bg-[#eef5f3]">
-              <Image
-                src={slide.src}
-                alt={slide.label}
-                fill
-                sizes="(max-width: 640px) 76vw, (max-width: 1024px) 30vw, 21vw"
-                className="object-cover transition duration-500 group-hover:scale-[1.018]"
-              />
-            </div>
-            <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-3.5">
-              <p className="line-clamp-2 text-[13.5px] font-extrabold leading-snug text-[#082229]">
-                {slide.label}
-              </p>
-              <span className="shrink-0 text-xs font-bold text-[#0d7c8c] transition-transform group-hover:translate-x-0.5">
-                Consultar →
+            <Image
+              src={slide.src}
+              alt={slide.label}
+              fill
+              sizes="(max-width: 640px) 80vw, (max-width: 1024px) 32vw, 24vw"
+              className="object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.05]"
+            />
+
+            {/* Destello especular superior */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent"
+            />
+
+            {/* Scrim petróleo inferior que oculta el pie gris de la foto y da contraste editorial */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-[#05161C] via-[#061C23]/82 to-transparent transition-opacity duration-300 group-hover:from-[#041116]"
+            />
+
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 sm:p-5">
+              <div className="min-w-0">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-cyan-300/90">
+                  {slide.tag}
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-base font-extrabold leading-tight tracking-tight text-white sm:text-[17px]">
+                  {slide.label}
+                </p>
+              </div>
+
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/12 text-white backdrop-blur-md transition-all duration-300 group-hover:border-[#a3e635] group-hover:bg-[#85AF3D] group-hover:shadow-[0_0_20px_rgba(133,175,61,0.45)]"
+              >
+                <ArrowUpRight className="h-4.5 w-4.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </span>
             </div>
           </Link>
@@ -319,13 +360,13 @@ function FeaturedProducts() {
             aria-current={index === activeIndex ? "true" : undefined}
             className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
               index === activeIndex
-                ? "w-8 bg-[#85AF3D]"
-                : "w-1.5 bg-[#082229]/20 hover:w-3 hover:bg-[#0d7c8c]/55"
+                ? "w-8 bg-[#a3e635]"
+                : "w-1.5 bg-white/25 hover:w-3 hover:bg-cyan-300/60"
             }`}
           />
         ))}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -341,8 +382,46 @@ function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
+function smoothstep(t: number): number {
+  const c = clamp01(t);
+  return c * c * (3 - 2 * c);
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "");
+  const num = Number.parseInt(clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function lerpHexColor(from: string, to: string, t: number): string {
+  const [r1, g1, b1] = parseHexRgb(from);
+  const [r2, g2, b2] = parseHexRgb(to);
+  const r = Math.round(lerp(r1, r2, t));
+  const g = Math.round(lerp(g1, g2, t));
+  const b = Math.round(lerp(b1, b2, t));
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+interface VialPoseKeyframe {
+  y: number;
+  screenX: number;
+  screenY: number;
+  scale: number;
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+  spinSpeed: number;
+  agitate: number;
+  showcase: number;
+  heroPose: number;
+  liquidLevel: number;
+  liquidColor: string;
+  glow: number;
+  waveStrength: number;
 }
 
 interface HomeExperienceProps {
@@ -352,9 +431,12 @@ interface HomeExperienceProps {
 export function HomeExperience({ heroStats }: HomeExperienceProps) {
   const quote = useQuoteStore();
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLElement | null>(null);
   const aboutRef = useRef<HTMLElement | null>(null);
+  const aboutContentRef = useRef<HTMLDivElement | null>(null);
   const groupsRef = useRef<HTMLElement | null>(null);
+  const groupsBentoRef = useRef<HTMLDivElement | null>(null);
   const quoteSectionRef = useRef<HTMLElement | null>(null);
   const contactRef = useRef<HTMLElement | null>(null);
   const contactVialSlotRef = useRef<HTMLDivElement | null>(null);
@@ -493,234 +575,393 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
     return [heroStats.brands.slice(0, mid), heroStats.brands.slice(mid)];
   }, [heroStats.brands]);
 
-  // Controlador continuo de scroll sincronizado con las 4 secciones compactas de Home
+  // Timeline continuo de scroll con métricas cacheadas (cero reflows ni re-renders durante el scroll)
   useEffect(() => {
     let rafId: number | null = null;
 
-    const sectionProgress = (el: HTMLElement | null): number => {
-      if (!el) return -1;
-      const rect = el.getBoundingClientRect();
+    interface ScrollMetrics {
+      vh: number;
+      isDesktop: boolean;
+      yHero: number;
+      yAbout: number;
+      yGroups: number;
+      yDiveIn: number;
+      yBehindQuote: number;
+      yEmergeStart: number;
+      yContact: number;
+      contactSlotX: number;
+      contactSlotDocY: number;
+    }
+
+    const metrics: ScrollMetrics = {
+      vh: 900,
+      isDesktop: true,
+      yHero: 0,
+      yAbout: 900,
+      yGroups: 1800,
+      yDiveIn: 2400,
+      yBehindQuote: 2700,
+      yEmergeStart: 3000,
+      yContact: 3600,
+      contactSlotX: -0.05,
+      contactSlotDocY: 4050,
+    };
+
+    const measure = () => {
+      const sy = window.scrollY;
       const vh = window.innerHeight || 1;
-      const total = rect.height + vh * 0.5;
-      if (total <= 0) return 0;
-      return (vh * 0.62 - rect.top) / total;
+      const vw = window.innerWidth || 1;
+      const isDesktop = vw >= 1024;
+
+      const docRect = (el: HTMLElement | null, fallbackTop: number, fallbackH: number) => {
+        if (!el) return { top: fallbackTop, height: fallbackH, bottom: fallbackTop + fallbackH };
+        const r = el.getBoundingClientRect();
+        const top = r.top + sy;
+        return { top, height: r.height, bottom: top + r.height };
+      };
+
+      const about = docRect(aboutRef.current, vh, vh * 0.9);
+      const aboutContent = docRect(aboutContentRef.current, about.top + 48, vh * 0.65);
+      const groups = docRect(groupsRef.current, about.bottom, vh * 0.95);
+      const groupsBento = docRect(groupsBentoRef.current, groups.top + 80, vh * 0.6);
+      const quoteBox = docRect(quoteSectionRef.current, groups.bottom, vh * 0.9);
+      const contact = docRect(contactRef.current, quoteBox.bottom, vh * 0.9);
+
+      const yHero = 0;
+      const yAbout = Math.max(
+        yHero + 120,
+        aboutContent.top + aboutContent.height * 0.5 - vh * 0.5
+      );
+      const yGroups = Math.max(yAbout + 120, groupsBento.top + groupsBento.height * 0.5 - vh * 0.5);
+      const yDiveIn = Math.max(yGroups + 140, quoteBox.top - vh * 0.42);
+      const yEmergeStart = Math.max(yDiveIn + 140, quoteBox.bottom - vh * 0.84);
+      const yBehindQuote = (yDiveIn + yEmergeStart) * 0.5;
+      const yContact = Math.max(yEmergeStart + 140, contact.top + contact.height * 0.5 - vh * 0.5);
+
+      let contactSlotX = -0.05;
+      let contactSlotDocY = contact.top + contact.height * 0.5;
+      const slotEl = contactVialSlotRef.current;
+      if (isDesktop && slotEl) {
+        const sr = slotEl.getBoundingClientRect();
+        if (sr.width > 0 && sr.height > 0) {
+          contactSlotX = ((sr.left + sr.width / 2) / vw) * 2 - 1;
+          contactSlotDocY = sr.top + sy + sr.height / 2;
+        }
+      }
+
+      metrics.vh = vh;
+      metrics.isDesktop = isDesktop;
+      metrics.yHero = yHero;
+      metrics.yAbout = yAbout;
+      metrics.yGroups = yGroups;
+      metrics.yDiveIn = yDiveIn;
+      metrics.yBehindQuote = yBehindQuote;
+      metrics.yEmergeStart = yEmergeStart;
+      metrics.yContact = yContact;
+      metrics.contactSlotX = contactSlotX;
+      metrics.contactSlotDocY = contactSlotDocY;
     };
 
     const evaluate = () => {
-      rafId = null;
-      const isDesktop = window.innerWidth >= 1024;
-      const vh = window.innerHeight || 1;
+      const sy = Math.max(0, window.scrollY);
+      const {
+        vh,
+        isDesktop,
+        yHero,
+        yAbout,
+        yGroups,
+        yDiveIn,
+        yBehindQuote,
+        yEmergeStart,
+        yContact,
+        contactSlotX,
+        contactSlotDocY,
+      } = metrics;
 
-      const sections = [
-        { id: "hero", el: heroRef.current },
-        { id: "about", el: aboutRef.current },
-        { id: "groups", el: groupsRef.current },
-        { id: "quote", el: quoteSectionRef.current },
-        { id: "contact", el: contactRef.current },
-      ];
+      const areasList = featuredAreasRef.current;
+      const hovered = hoveredAreaRef.current
+        ? areasList.find((a) => a.id === hoveredAreaRef.current)
+        : null;
+      const groupColor = hovered?.color ?? areasList[0]?.color ?? BRAND_COLORS.teal;
 
-      const focusY = vh * 0.45;
-      let currentId = "hero";
-      let bestDistance = Infinity;
-
-      for (const s of sections) {
-        if (!s.el) continue;
-        const rect = s.el.getBoundingClientRect();
-        if (rect.top <= focusY && rect.bottom >= focusY) {
-          currentId = s.id;
-          bestDistance = 0;
-          break;
-        }
-        const dist = Math.min(Math.abs(rect.top - focusY), Math.abs(rect.bottom - focusY));
-        if (dist < bestDistance) {
-          bestDistance = dist;
-          currentId = s.id;
-        }
-      }
-
-      if (currentId === "hero") {
-        const heroRect = heroRef.current?.getBoundingClientRect();
-        const p = heroRect
-          ? clamp01(-heroRect.top / Math.max(1, heroRect.height * 0.85))
-          : 0;
-        setVialTarget({
-          mode: "home",
-          visible: true,
-          screenX: isDesktop ? lerp(0, 0.22, p) : 0,
-          screenY: isDesktop ? 0.02 : 0.18,
-          scale: isDesktop ? 1.16 : 0.82,
-          rotX: 0.05,
-          rotY: p * 0.35,
-          rotZ: -0.02,
-          spinSpeed: 0,
-          explode: 0,
-          agitate: 0,
-          showcase: 0,
-          heroPose: 1,
-          capOpen: 0,
-          liquidLevel: 0.92,
-          liquidColor: BRAND_COLORS.teal,
-          glow: 0.16,
-          waveStrength: 0.78,
-        });
-        return;
-      }
-
-      if (currentId === "about") {
-        const p = clamp01(sectionProgress(aboutRef.current));
-        setVialTarget({
-          mode: "home",
-          visible: true,
-          screenX: isDesktop ? 0.54 : 0.62,
-          screenY: isDesktop ? 0.0 : 0.42,
-          scale: isDesktop ? 0.9 : 0.38,
-          rotX: 0.06,
-          rotY: 0.08 + p * 0.5,
-          rotZ: -0.02,
-          spinSpeed: 0.36,
-          explode: 0,
-          agitate: 0,
-          showcase: 1,
-          heroPose: 0,
-          capOpen: 0,
-          liquidLevel: 0.94,
-          liquidColor: "#073A46",
-          glow: 0.02,
-          waveStrength: 0.74,
-        });
-        return;
-      }
-
-      const qRect = quoteSectionRef.current?.getBoundingClientRect();
-      const vw = window.innerWidth || 1;
-      const contactSlot = isDesktop ? contactVialSlotRef.current?.getBoundingClientRect() : null;
-      const contactSlotX =
-        contactSlot && contactSlot.width > 0
-          ? ((contactSlot.left + contactSlot.width / 2) / vw) * 2 - 1
-          : -0.05;
-      const contactSlotY =
-        contactSlot && contactSlot.height > 0
-          ? -(((contactSlot.top + contactSlot.height / 2) / vh) * 2 - 1)
-          : 0;
-
-      if (currentId === "groups") {
-        const p = clamp01(sectionProgress(groupsRef.current));
-        const areasList = featuredAreasRef.current;
-        const scrollIndex = Math.min(
-          areasList.length - 1,
-          Math.max(0, Math.floor(p * areasList.length))
-        );
-        const targetAreaId = hoveredAreaRef.current ?? areasList[scrollIndex]?.id;
-        const selected =
-          areasList.find((a) => a.id === targetAreaId) ?? areasList[0];
-
-        setActiveAreaId((prev) => (prev === selected.id ? prev : selected.id));
-
-        // Zambullida progresiva: el vial se inclina y baja para meterse detrás del borde superior de #cotizador
-        const quoteTop = qRect?.top ?? vh * 2;
-        const rawDive = clamp01((vh * 0.96 - quoteTop) / (vh * 0.56));
-        const dive = rawDive * rawDive;
-        const topEdgeScreenY = -((quoteTop / vh) * 2 - 1);
-        const targetDiveY = Math.max(-0.78, Math.min(0.04, topEdgeScreenY - 0.14));
-
-        setVialTarget({
-          mode: "home",
-          visible: true,
-          screenX: isDesktop ? lerp(-0.68, -0.28, dive) : 0.66,
-          screenY: isDesktop ? lerp(0.04, targetDiveY, dive) : 0.52,
-          scale: isDesktop ? lerp(0.72, 0.52, dive) : 0.36,
-          rotX: lerp(0.08, 0.42, dive),
-          rotY: 0.08 + p * 1.1 + dive * 0.95,
-          rotZ: lerp(0, -0.24, dive),
-          spinSpeed: lerp(0.65, 0.1, dive),
-          explode: 0,
-          agitate: 1 - dive,
-          showcase: 0,
-          heroPose: 0,
-          capOpen: 0,
-          liquidLevel: 0.92,
-          liquidColor: selected.color,
-          glow: lerp(0.24, 0.06, dive),
-          waveStrength: 0.95,
-        });
-        return;
-      }
-
-      // Al asomar el borde inferior de #cotizador (< 82% vh), iniciar ya la salida fluida desde debajo hacia #contacto
-      const quoteBottom = qRect?.bottom ?? -vh;
-      const isEmergingToContact =
-        currentId === "contact" || (currentId === "quote" && quoteBottom < vh * 0.82);
-
-      if (currentId === "quote" && !isEmergingToContact) {
-        // Vial oculto detrás de #cotizador (z-20), posicionado tras su borde inferior y preparado para salir
-        const stagedPxY = qRect ? qRect.bottom - Math.min(130, qRect.height * 0.25) : vh * 0.5;
-        const stagedScreenY = Math.max(-0.55, Math.min(0.55, -((stagedPxY / vh) * 2 - 1)));
-        const qs = quoteStatsRef.current;
-
-        setVialTarget({
-          mode: "home",
-          visible: true,
-          screenX: isDesktop ? contactSlotX : 0.7,
-          screenY: isDesktop ? stagedScreenY : 0.54,
-          scale: isDesktop ? 0.48 : 0.3,
-          rotX: -0.26,
-          rotY: -1.15,
-          rotZ: 0.14,
-          spinSpeed: 0,
-          explode: 0,
-          agitate: 0,
-          showcase: 0,
-          heroPose: 1,
-          capOpen: 0,
-          liquidLevel: qs.totalUnits > 0 ? lerp(0.35, 1.0, qs.liquidLevel) : 0.96,
-          liquidColor: qs.totalUnits > 0 ? qs.liquidColor : BRAND_COLORS.teal,
-          glow: 0.06,
-          waveStrength: 0.9,
-        });
-        return;
-      }
-
-      // Salida coreografiada desde debajo del borde de #cotizador hacia el centro de #contacto
-      const rawEmerge = clamp01((vh * 0.82 - quoteBottom) / (vh * 0.58));
-      const emerge = 1 - Math.pow(1 - rawEmerge, 3);
-      const bottomEdgeScreenY = -((quoteBottom / vh) * 2 - 1);
-      const startEmergeY = Math.max(-0.4, Math.min(0.7, bottomEdgeScreenY + 0.16));
       const qs = quoteStatsRef.current;
+      const contactLevel = qs.totalUnits > 0 ? lerp(0.45, 1.0, qs.liquidLevel) : 0.96;
+      const contactColor = qs.totalUnits > 0 ? qs.liquidColor : BRAND_COLORS.teal;
+
+      // Posición Y en pantalla del hueco de #contacto calculada sin reflow
+      const liveContactSlotY = Math.max(
+        -0.78,
+        Math.min(0.78, -(((contactSlotDocY - sy) / vh) * 2 - 1))
+      );
+
+      const keyframes: VialPoseKeyframe[] = isDesktop
+        ? [
+            {
+              y: yHero,
+              screenX: 0,
+              screenY: 0.02,
+              scale: 1.16,
+              rotX: 0.05,
+              rotY: 0,
+              rotZ: -0.02,
+              spinSpeed: 0,
+              agitate: 0,
+              showcase: 0,
+              heroPose: 1,
+              liquidLevel: 0.92,
+              liquidColor: BRAND_COLORS.teal,
+              glow: 0.16,
+              waveStrength: 0.78,
+            },
+            {
+              y: yAbout,
+              screenX: 0.54,
+              screenY: 0.0,
+              scale: 0.9,
+              rotX: 0.06,
+              rotY: 0.35,
+              rotZ: -0.02,
+              spinSpeed: 0.34,
+              agitate: 0,
+              showcase: 1,
+              heroPose: 0,
+              liquidLevel: 0.94,
+              liquidColor: "#073A46",
+              glow: 0.04,
+              waveStrength: 0.74,
+            },
+            {
+              y: yGroups,
+              screenX: -0.68,
+              screenY: 0.04,
+              scale: 0.72,
+              rotX: 0.08,
+              rotY: 0.75,
+              rotZ: 0,
+              spinSpeed: 0.58,
+              agitate: 1,
+              showcase: 0,
+              heroPose: 0,
+              liquidLevel: 0.92,
+              liquidColor: groupColor,
+              glow: 0.24,
+              waveStrength: 0.95,
+            },
+            {
+              y: yDiveIn,
+              screenX: -0.34,
+              screenY: -0.56,
+              scale: 0.54,
+              rotX: 0.26,
+              rotY: 0.45,
+              rotZ: -0.14,
+              spinSpeed: 0.12,
+              agitate: 0,
+              showcase: 0,
+              heroPose: 0,
+              liquidLevel: 0.92,
+              liquidColor: groupColor,
+              glow: 0.06,
+              waveStrength: 0.85,
+            },
+            {
+              y: yBehindQuote,
+              screenX: contactSlotX,
+              screenY: 0.0,
+              scale: 0.5,
+              rotX: 0,
+              rotY: 0.15,
+              rotZ: 0,
+              spinSpeed: 0,
+              agitate: 0,
+              showcase: 0,
+              heroPose: 0.5,
+              liquidLevel: contactLevel,
+              liquidColor: contactColor,
+              glow: 0.06,
+              waveStrength: 0.85,
+            },
+            {
+              y: yEmergeStart,
+              screenX: contactSlotX,
+              screenY: 0.34,
+              scale: 0.52,
+              rotX: -0.14,
+              rotY: 0,
+              rotZ: 0.06,
+              spinSpeed: 0,
+              agitate: 0,
+              showcase: 0,
+              heroPose: 1,
+              liquidLevel: contactLevel,
+              liquidColor: contactColor,
+              glow: 0.08,
+              waveStrength: 0.85,
+            },
+            {
+              y: yContact,
+              screenX: contactSlotX,
+              screenY: liveContactSlotY,
+              scale: 0.68,
+              rotX: 0.05,
+              rotY: 0,
+              rotZ: 0,
+              spinSpeed: 0,
+              agitate: 0,
+              showcase: 0,
+              heroPose: 1,
+              liquidLevel: contactLevel,
+              liquidColor: contactColor,
+              glow: 0.24,
+              waveStrength: 0.66,
+            },
+          ]
+        : [
+            {
+              y: yHero,
+              screenX: 0,
+              screenY: 0.18,
+              scale: 0.82,
+              rotX: 0.05,
+              rotY: 0,
+              rotZ: -0.02,
+              spinSpeed: 0,
+              agitate: 0,
+              showcase: 0,
+              heroPose: 1,
+              liquidLevel: 0.92,
+              liquidColor: BRAND_COLORS.teal,
+              glow: 0.16,
+              waveStrength: 0.78,
+            },
+            {
+              y: yAbout,
+              screenX: 0.62,
+              screenY: 0.42,
+              scale: 0.38,
+              rotX: 0.06,
+              rotY: 0.35,
+              rotZ: -0.02,
+              spinSpeed: 0.34,
+              agitate: 0,
+              showcase: 1,
+              heroPose: 0,
+              liquidLevel: 0.94,
+              liquidColor: "#073A46",
+              glow: 0.04,
+              waveStrength: 0.74,
+            },
+            {
+              y: yGroups,
+              screenX: 0.66,
+              screenY: 0.52,
+              scale: 0.36,
+              rotX: 0.08,
+              rotY: 0.7,
+              rotZ: 0,
+              spinSpeed: 0.5,
+              agitate: 1,
+              showcase: 0,
+              heroPose: 0,
+              liquidLevel: 0.92,
+              liquidColor: groupColor,
+              glow: 0.2,
+              waveStrength: 0.9,
+            },
+            {
+              y: yContact,
+              screenX: 0.7,
+              screenY: 0.54,
+              scale: 0.32,
+              rotX: 0.05,
+              rotY: 0,
+              rotZ: 0,
+              spinSpeed: 0,
+              agitate: 0,
+              showcase: 0,
+              heroPose: 1,
+              liquidLevel: contactLevel,
+              liquidColor: contactColor,
+              glow: 0.2,
+              waveStrength: 0.66,
+            },
+          ];
+
+      let a = keyframes[0];
+      let b = keyframes[0];
+      let t = 0;
+
+      if (sy <= keyframes[0].y) {
+        a = keyframes[0];
+        b = keyframes[0];
+        t = 0;
+      } else if (sy >= keyframes[keyframes.length - 1].y) {
+        a = keyframes[keyframes.length - 1];
+        b = keyframes[keyframes.length - 1];
+        t = 1;
+      } else {
+        for (let i = 0; i < keyframes.length - 1; i++) {
+          const cur = keyframes[i];
+          const next = keyframes[i + 1];
+          if (sy >= cur.y && sy <= next.y) {
+            a = cur;
+            b = next;
+            t = smoothstep((sy - cur.y) / Math.max(1, next.y - cur.y));
+            break;
+          }
+        }
+      }
 
       setVialTarget({
         mode: "home",
         visible: true,
-        screenX: isDesktop ? contactSlotX : 0.7,
-        screenY: isDesktop ? lerp(startEmergeY, contactSlotY, emerge) : 0.54,
-        scale: isDesktop ? lerp(0.48, 0.68, emerge) : 0.32,
-        rotX: lerp(-0.26, 0.05, emerge),
-        rotY: lerp(-1.15, 0, emerge),
-        rotZ: lerp(0.14, 0, emerge),
-        spinSpeed: 0,
+        screenX: lerp(a.screenX, b.screenX, t),
+        screenY: lerp(a.screenY, b.screenY, t),
+        scale: lerp(a.scale, b.scale, t),
+        rotX: lerp(a.rotX, b.rotX, t),
+        rotY: lerp(a.rotY, b.rotY, t),
+        rotZ: lerp(a.rotZ, b.rotZ, t),
+        spinSpeed: lerp(a.spinSpeed, b.spinSpeed, t),
         explode: 0,
-        agitate: 0,
-        showcase: 0,
-        heroPose: 1,
+        agitate: lerp(a.agitate, b.agitate, t),
+        showcase: lerp(a.showcase, b.showcase, t),
+        heroPose: lerp(a.heroPose, b.heroPose, t),
         capOpen: 0,
-        liquidLevel: qs.totalUnits > 0 ? lerp(0.35, 1.0, qs.liquidLevel) : 0.96,
-        liquidColor: qs.totalUnits > 0 ? qs.liquidColor : BRAND_COLORS.teal,
-        glow: lerp(0.06, 0.24, emerge),
-        waveStrength: lerp(0.95, 0.66, emerge),
+        liquidLevel: lerp(a.liquidLevel, b.liquidLevel, t),
+        liquidColor: lerpHexColor(a.liquidColor, b.liquidColor, t),
+        glow: lerp(a.glow, b.glow, t),
+        waveStrength: lerp(a.waveStrength, b.waveStrength, t),
       });
     };
 
-    const schedule = () => {
+    const handleResize = () => {
       if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(evaluate);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        measure();
+        evaluate();
+      });
     };
 
+    measure();
     evaluate();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule, { passive: true });
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" && rootRef.current
+        ? new ResizeObserver(handleResize)
+        : null;
+    if (resizeObserver && rootRef.current) {
+      resizeObserver.observe(rootRef.current);
+    }
+
+    // Lectura síncrona sin reflows para que VialEngine reciba el scrollY exacto en el mismo frame
+    window.addEventListener("scroll", evaluate, { passive: true });
+    window.addEventListener("resize", handleResize, { passive: true });
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      resizeObserver?.disconnect();
+      window.removeEventListener("scroll", evaluate);
+      window.removeEventListener("resize", handleResize);
     };
   }, []);
 
@@ -738,7 +979,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
   const whatsappUrl = buildWhatsAppQuoteUrl(quote);
 
   return (
-    <div>
+    <div ref={rootRef}>
       {/* 1. INICIO — Hero panorámico con el vial 3D protagonista en el centro */}
       <section id="inicio" ref={heroRef} className="relative overflow-hidden">
         <div
@@ -881,7 +1122,10 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         </div>
 
         <div className="relative z-20 mx-auto max-w-7xl px-6 py-12 sm:px-8 lg:px-10 lg:py-16">
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.35fr_0.65fr] lg:items-center lg:gap-10">
+          <div
+            ref={aboutContentRef}
+            className="grid grid-cols-1 gap-8 lg:grid-cols-[1.35fr_0.65fr] lg:items-center lg:gap-10"
+          >
             <div>
               <p className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.2em] text-[#0b4f5c] sm:text-[13px]">
                 <span
@@ -968,6 +1212,63 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
 
             <div aria-hidden="true" className="hidden lg:block" />
           </div>
+
+          {/* Cintas continuas en movimiento opuesto con las marcas reales adaptadas al fondo claro */}
+          <div className="mt-10 border-t border-[#082229]/10 pt-7">
+            <p className="text-center text-[11px] font-bold uppercase tracking-[0.22em] text-[#0b4f5c]/80">
+              {formatPlusCount(heroStats.totalBrands)} marcas disponibles en nuestro catálogo
+            </p>
+
+            <div className="group relative mt-5 space-y-3 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
+              {/* Cinta 1 hacia la izquierda */}
+              <div className="flex w-max animate-marquee-left group-hover:[animation-play-state:paused]">
+                {[0, 1].map((dup) => (
+                  <div
+                    key={dup}
+                    aria-hidden={dup === 1}
+                    className="flex shrink-0 items-center gap-8 pr-8"
+                  >
+                    {brandsRowA.map((brand) => (
+                      <span
+                        key={`${dup}-${brand.id}`}
+                        className="inline-flex items-center gap-8 text-lg font-bold tracking-tight text-[#082229]/60 transition-colors hover:text-[#082229] sm:text-2xl"
+                      >
+                        <span>{brand.name}</span>
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full bg-[#0d7c8c]/65"
+                        />
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+
+              {/* Cinta 2 en dirección contraria hacia la derecha */}
+              <div className="flex w-max animate-marquee-right group-hover:[animation-play-state:paused]">
+                {[0, 1].map((dup) => (
+                  <div
+                    key={dup}
+                    aria-hidden={dup === 1}
+                    className="flex shrink-0 items-center gap-8 pr-8"
+                  >
+                    {brandsRowB.map((brand) => (
+                      <span
+                        key={`${dup}-${brand.id}`}
+                        className="inline-flex items-center gap-8 text-lg font-bold tracking-tight text-[#163840]/50 transition-colors hover:text-[#4F7D18] sm:text-2xl"
+                      >
+                        <span>{brand.name}</span>
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full bg-[#65a30d]/70"
+                        />
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1016,7 +1317,10 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           </div>
 
           {/* Zona principal: espacio limpio para el vial (240px) + Bento 2x2 y cifras alineadas debajo */}
-          <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[240px_1fr] lg:items-center">
+          <div
+            ref={groupsBentoRef}
+            className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[240px_1fr] lg:items-center"
+          >
             {/* Espacio abierto sin cajas ni líneas detrás del vial 3D */}
             <div aria-hidden="true" className="hidden lg:block lg:min-h-[300px]" />
 
@@ -1105,62 +1409,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
             </div>
           </div>
 
-          {/* Cintas continuas en movimiento opuesto con las marcas reales (puramente visuales) */}
-          <div className="mt-10 border-t border-white/10 pt-7">
-            <p className="text-center text-[11px] font-bold uppercase tracking-[0.22em] text-cyan-200/70">
-              {formatPlusCount(heroStats.totalBrands)} marcas disponibles en nuestro catálogo
-            </p>
-
-            <div className="group relative mt-5 space-y-3 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
-              {/* Cinta 1 hacia la izquierda */}
-              <div className="flex w-max animate-marquee-left group-hover:[animation-play-state:paused]">
-                {[0, 1].map((dup) => (
-                  <div
-                    key={dup}
-                    aria-hidden={dup === 1}
-                    className="flex shrink-0 items-center gap-8 pr-8"
-                  >
-                    {brandsRowA.map((brand) => (
-                      <span
-                        key={`${dup}-${brand.id}`}
-                        className="inline-flex items-center gap-8 text-lg font-bold tracking-tight text-white/55 transition-colors hover:text-white sm:text-2xl"
-                      >
-                        <span>{brand.name}</span>
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 rounded-full bg-cyan-400/60"
-                        />
-                      </span>
-                    ))}
-                  </div>
-                ))}
-              </div>
-
-              {/* Cinta 2 en dirección contraria hacia la derecha */}
-              <div className="flex w-max animate-marquee-right group-hover:[animation-play-state:paused]">
-                {[0, 1].map((dup) => (
-                  <div
-                    key={dup}
-                    aria-hidden={dup === 1}
-                    className="flex shrink-0 items-center gap-8 pr-8"
-                  >
-                    {brandsRowB.map((brand) => (
-                      <span
-                        key={`${dup}-${brand.id}`}
-                        className="inline-flex items-center gap-8 text-lg font-bold tracking-tight text-white/45 transition-colors hover:text-[#a3e635] sm:text-2xl"
-                      >
-                        <span>{brand.name}</span>
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 rounded-full bg-[#a3e635]/60"
-                        />
-                      </span>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <FeaturedProducts />
         </div>
       </section>
 
@@ -1444,8 +1693,6 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
             </div>
 
           </div>
-
-          <FeaturedProducts />
         </div>
       </section>
 

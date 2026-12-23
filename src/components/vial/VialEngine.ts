@@ -51,6 +51,7 @@ interface SmoothedState {
   rotX: number;
   rotY: number;
   rotZ: number;
+  spinSpeed: number;
   spinAngle: number;
   explode: number;
   agitate: number;
@@ -157,6 +158,7 @@ export class VialEngine {
       rotX: initial.rotX,
       rotY: initial.rotY,
       rotZ: initial.rotZ,
+      spinSpeed: initial.spinSpeed,
       spinAngle: 0,
       explode: initial.explode,
       agitate: initial.agitate,
@@ -513,7 +515,7 @@ export class VialEngine {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     const isMobile = window.innerWidth < 768;
-    const maxDpr = isMobile ? 1.5 : 2;
+    const maxDpr = isMobile ? 1.25 : 1.5;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -531,6 +533,14 @@ export class VialEngine {
       }
       const dt = Math.min((now - this.lastTime) / 1000, 0.05);
       this.lastTime = now;
+      if (!getVialTarget().visible) {
+        if (this.parts && (this.parts.root.visible || this.parts.contactShadow.visible)) {
+          this.parts.root.visible = false;
+          this.parts.contactShadow.visible = false;
+          this.renderer?.render(this.scene, this.camera);
+        }
+        return;
+      }
       this.update(dt, now * 0.001);
       this.renderer?.render(this.scene, this.camera);
     };
@@ -561,10 +571,12 @@ export class VialEngine {
       this.pulseVelocity = 0;
     }
 
-    const fastLerp = this.reducedMotion ? 1 : 1 - Math.exp(-8.5 * dt);
-    const mediumLerp = this.reducedMotion ? 1 : 1 - Math.exp(-6.2 * dt);
-    const colorLerp = this.reducedMotion ? 1 : 1 - Math.exp(-5.0 * dt);
-    const pointerLerp = this.reducedMotion ? 1 : 1 - Math.exp(-3.4 * dt);
+    const posLerp = this.reducedMotion ? 1 : 1 - Math.exp(-12.5 * dt);
+    const scaleLerp = this.reducedMotion ? 1 : 1 - Math.exp(-11.0 * dt);
+    const rotLerp = this.reducedMotion ? 1 : 1 - Math.exp(-10.0 * dt);
+    const modeLerp = this.reducedMotion ? 1 : 1 - Math.exp(-9.0 * dt);
+    const colorLerp = this.reducedMotion ? 1 : 1 - Math.exp(-7.0 * dt);
+    const pointerLerp = this.reducedMotion ? 1 : 1 - Math.exp(-4.0 * dt);
 
     s.entrance = this.reducedMotion ? 1 : Math.min(1, s.entrance + dt * 1.35);
     const easedEntrance = 1 - Math.pow(1 - s.entrance, 3);
@@ -575,29 +587,33 @@ export class VialEngine {
     this.pointerX += (targetPtrX - this.pointerX) * pointerLerp;
     this.pointerY += (targetPtrY - this.pointerY) * pointerLerp;
 
-    s.screenX += (target.screenX - s.screenX) * mediumLerp;
-    s.screenY += (target.screenY - s.screenY) * mediumLerp;
-    s.scale += (target.scale - s.scale) * fastLerp;
-    s.rotX += (target.rotX - s.rotX) * mediumLerp;
-    s.rotY += (target.rotY - s.rotY) * mediumLerp;
-    s.rotZ += (target.rotZ - s.rotZ) * mediumLerp;
-    s.explode += (target.explode - s.explode) * mediumLerp;
-    s.agitate += (target.agitate - s.agitate) * mediumLerp;
-    s.showcase += (target.showcase - s.showcase) * mediumLerp;
-    s.heroPose += (target.heroPose - s.heroPose) * mediumLerp;
-    s.capOpen += (target.capOpen - s.capOpen) * fastLerp;
-    s.liquidLevel += (target.liquidLevel - s.liquidLevel) * mediumLerp;
-    s.glow += (target.glow - s.glow) * fastLerp;
+    s.screenX += (target.screenX - s.screenX) * posLerp;
+    s.screenY += (target.screenY - s.screenY) * posLerp;
+    s.scale += (target.scale - s.scale) * scaleLerp;
+    s.rotX += (target.rotX - s.rotX) * rotLerp;
+    s.rotY += (target.rotY - s.rotY) * rotLerp;
+    s.rotZ += (target.rotZ - s.rotZ) * rotLerp;
+    s.spinSpeed += (target.spinSpeed - s.spinSpeed) * modeLerp;
+    s.explode += (target.explode - s.explode) * modeLerp;
+    s.agitate += (target.agitate - s.agitate) * modeLerp;
+    s.showcase += (target.showcase - s.showcase) * modeLerp;
+    s.heroPose += (target.heroPose - s.heroPose) * modeLerp;
+    s.capOpen += (target.capOpen - s.capOpen) * scaleLerp;
+    s.liquidLevel += (target.liquidLevel - s.liquidLevel) * modeLerp;
+    s.glow += (target.glow - s.glow) * scaleLerp;
 
-    // En Hero mantener el logo ProSalud siempre de frente; en otras secciones girar continuamente
+    // Transición continua entre giro libre y alineación frontal (sin cortes ni frenazos al subir)
     this.holdTimer += dt;
     if (!this.reducedMotion) {
-      if (target.heroPose > 0.5) {
+      const frontBlend = THREE.MathUtils.clamp(s.heroPose, 0, 1);
+      if (this.holdTimer > 1.2) {
+        s.spinAngle += s.spinSpeed * (1 - frontBlend) * dt;
+      }
+      if (frontBlend > 0.01) {
         const twoPi = Math.PI * 2;
         const nearestFront = Math.round(s.spinAngle / twoPi) * twoPi;
-        s.spinAngle += (nearestFront - s.spinAngle) * (1 - Math.exp(-3.0 * dt));
-      } else if (this.holdTimer > 1.6) {
-        s.spinAngle += target.spinSpeed * dt;
+        const alignLerp = 1 - Math.exp(-(2.5 + frontBlend * 5.5) * dt);
+        s.spinAngle += (nearestFront - s.spinAngle) * alignLerp;
       }
     }
 
@@ -664,14 +680,18 @@ export class VialEngine {
       totalHoverY +
       parallaxY;
 
-    // Acotar posición dentro del frustum visible para impedir cualquier corte en bordes
+    // Acotar posición horizontal y permitir recorrido vertical fluido detrás de #cotizador en Home
     const halfW = visibleWidth / 2;
     const halfH = visibleHeight / 2;
     const sidePad = isCatalog ? 0.04 : 0.16;
     const minWorldX = -halfW + modelRadiusLocal * finalScale + sidePad;
     const maxWorldX = halfW - modelRadiusLocal * finalScale - sidePad;
-    const minWorldY = -halfH + bottomSafe + modelBottomLocal * finalScale;
-    const maxWorldY = halfH - navSafeTop - modelTopLocal * finalScale;
+    const minWorldY = isCatalog
+      ? -halfH + bottomSafe + modelBottomLocal * finalScale
+      : -halfH * 0.94;
+    const maxWorldY = isCatalog
+      ? halfH - navSafeTop - modelTopLocal * finalScale
+      : halfH * 0.94;
 
     const worldX =
       minWorldX <= maxWorldX
