@@ -134,6 +134,17 @@ export function updateQuoteQuantity(productId: string, delta: number): void {
   emit();
 }
 
+export function removeQuoteProduct(productId: string): void {
+  const items = state.items.filter((item) => item.productId !== productId);
+  if (items.length === state.items.length) return;
+  state = {
+    items,
+    lastGroupId: items.length === 0 ? null : state.lastGroupId,
+  };
+  persist();
+  emit();
+}
+
 export function clearQuote(): void {
   state = { items: [], lastGroupId: null };
   persist();

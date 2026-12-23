@@ -16,6 +16,7 @@ import {
   Dna,
   Droplets,
   FlaskConical,
+  LayoutGrid,
   MapPin,
   MessageCircle,
   Microscope,
@@ -1918,6 +1919,22 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           </div>
         </div>
       </section>
+
+      {/* Botón flotante de acceso rápido al catálogo (solo en la vista principal) */}
+      <Link
+        href="/catalogo"
+        aria-label="Ir al catálogo de productos"
+        className="group fixed bottom-5 right-5 z-30 inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-gradient-to-r from-[#061820]/92 via-[#0A2732]/92 to-[#0E3642]/92 py-2 pl-2 pr-4 text-white shadow-[0_14px_34px_rgba(4,17,22,0.38),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-300/50 hover:shadow-[0_18px_42px_rgba(13,124,140,0.35)] active:scale-[0.98] sm:bottom-6 sm:right-6"
+      >
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#2EAAB8] to-[#85AF3D] text-white shadow-[0_6px_16px_rgba(46,170,184,0.35)] transition-transform duration-300 group-hover:scale-105">
+          <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span className="text-sm font-bold tracking-tight text-white">Catálogo</span>
+        <ArrowRight
+          className="h-4 w-4 text-[#a3e635] transition-transform duration-200 group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
+      </Link>
     </div>
   );
 }

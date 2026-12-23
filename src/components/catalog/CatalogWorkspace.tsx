@@ -1,18 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowLeft,
-  ArrowUpDown,
+  Activity,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
-  Filter,
   FlaskConical,
   MessageCircle,
+  Microscope,
   Minus,
   Plus,
   Search,
+  SlidersHorizontal,
+  TestTube2,
   Trash2,
   X,
 } from "lucide-react";
@@ -21,25 +24,74 @@ import {
   buildWhatsAppQuoteUrl,
   clearQuote,
   getQuoteStats,
+  removeQuoteProduct,
   updateQuoteQuantity,
   useQuoteStore,
 } from "@/lib/quote-store";
 import { setVialTarget } from "@/lib/vial-store";
 import type { HeroCatalogStats, NeonQuoteProduct } from "@/lib/neon-stats";
 
-const INITIAL_BATCH = 50;
-const BATCH_STEP = 50;
+const PAGE_SIZE = 36;
 
-const AREA_OPTIONS: Array<{
-  id: NeonQuoteProduct["areaId"];
+function getVisiblePageNumbers(current: number, total: number): Array<number | "ellipsis"> {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | "ellipsis"> = [1];
+  if (current > 3) pages.push("ellipsis");
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (current < total - 2) pages.push("ellipsis");
+  pages.push(total);
+  return pages;
+}
+
+type AreaId = NeonQuoteProduct["areaId"];
+
+interface AreaGroupMeta {
+  id: AreaId;
   label: string;
+  description: string;
   color: string;
-}> = [
-  { id: "reactivos", label: "Reactivos clínicos", color: "#35A7B4" },
-  { id: "elisa", label: "Pruebas ELISA", color: "#4EB5A3" },
-  { id: "rapidas", label: "Pruebas rápidas y vet", color: "#85AF3D" },
-  { id: "equipos", label: "Equipos e insumos", color: "#2B8A9C" },
+  icon: typeof FlaskConical;
+}
+
+const AREA_GROUPS: AreaGroupMeta[] = [
+  {
+    id: "reactivos",
+    label: "Reactivos clínicos",
+    description: "Química clínica, hematología y reactivos por marca.",
+    color: "#35A7B4",
+    icon: FlaskConical,
+  },
+  {
+    id: "elisa",
+    label: "Pruebas ELISA",
+    description: "Método ELISA y paneles especiales de diagnóstico.",
+    color: "#4EB5A3",
+    icon: TestTube2,
+  },
+  {
+    id: "rapidas",
+    label: "Pruebas rápidas y vet",
+    description: "Detección rápida clínica y línea veterinaria.",
+    color: "#85AF3D",
+    icon: Activity,
+  },
+  {
+    id: "equipos",
+    label: "Equipos e insumos",
+    description: "Equipos, instrumental, pipetas, líquidos, agares y descartables.",
+    color: "#2B8A9C",
+    icon: Microscope,
+  },
 ];
+
+interface IndexedProduct {
+  product: NeonQuoteProduct;
+  searchable: string;
+}
 
 function normalizeText(value: string): string {
   return value
@@ -52,13 +104,13 @@ interface CatalogWorkspaceProps {
   stats: HeroCatalogStats;
 }
 
-// Espacio de trabajo completo de catálogo B2B con sidebar de categorías, lista rápida y cotizador
+// Catálogo B2B guiado: 4 áreas colapsables, entrada sin saturación y virtualización
 export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
   const initialCategory = searchParams.get("categoria") ?? "all";
   const initialAreaParam = searchParams.get("area");
-  const initialArea: "all" | NeonQuoteProduct["areaId"] =
+  const initialArea: "all" | AreaId =
     initialAreaParam === "reactivos" ||
     initialAreaParam === "elisa" ||
     initialAreaParam === "rapidas" ||
@@ -69,23 +121,50 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
   const quote = useQuoteStore();
   const quoteStats = getQuoteStats(quote);
 
-  const [query, setQuery] = useState(initialQuery);
-  const [selectedArea, setSelectedArea] = useState<"all" | NeonQuoteProduct["areaId"]>(
-    initialArea
-  );
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
-  const [categorySearch, setCategorySearch] = useState("");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
-  const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH);
-  const [requesterName, setRequesterName] = useState("");
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const listViewportRef = useRef<HTMLDivElement | null>(null);
 
-  // Ocultar el escenario 3D persistente mientras se navega en el catálogo dedicado
+  const [query, setQuery] = useState(initialQuery);
+  const [selectedArea, setSelectedArea] = useState<"all" | AreaId>(initialArea);
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
+  const [expandedAreas, setExpandedAreas] = useState<Record<AreaId, boolean>>({
+    reactivos: initialArea === "all" || initialArea === "reactivos",
+    elisa: initialArea === "elisa",
+    rapidas: initialArea === "rapidas",
+    equipos: initialArea === "equipos",
+  });
+
+  const [requesterName, setRequesterName] = useState("");
+  const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
+  const [mobileQuoteOpen, setMobileQuoteOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Pausar el escenario 3D persistente mientras el usuario está en /catalogo
   useEffect(() => {
     setVialTarget({ visible: false });
     return () => {
       setVialTarget({ visible: true });
     };
+  }, []);
+
+  // Atajos de teclado: "/" enfoca el buscador y Escape cierra paneles móviles
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === "/" &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA"
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+      if (e.key === "Escape") {
+        setMobileCategoriesOpen(false);
+        setMobileQuoteOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const quantityByProduct = useMemo(() => {
@@ -96,618 +175,835 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
     return map;
   }, [quote.items]);
 
-  const areaCounts = useMemo(() => {
-    const counts: Record<NeonQuoteProduct["areaId"], number> = {
-      reactivos: 0,
-      elisa: 0,
-      rapidas: 0,
-      equipos: 0,
-    };
-    for (const p of stats.quoteProducts) {
-      counts[p.areaId] += 1;
-    }
-    return counts;
-  }, [stats.quoteProducts]);
-
-  const allCategories = useMemo(() => {
-    const map = new Map<string, { name: string; count: number; color: string }>();
-    for (const p of stats.quoteProducts) {
-      if (selectedArea !== "all" && p.areaId !== selectedArea) continue;
-      const existing = map.get(p.categoryName);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        map.set(p.categoryName, { name: p.categoryName, count: 1, color: p.color });
-      }
-    }
-    return Array.from(map.values()).sort(
-      (a, b) => b.count - a.count || a.name.localeCompare(b.name, "es")
-    );
-  }, [stats.quoteProducts, selectedArea]);
-
-  const visibleCategories = useMemo(() => {
-    const term = normalizeText(categorySearch.trim());
-    if (!term) return allCategories;
-    return allCategories.filter((cat) => normalizeText(cat.name).includes(term));
-  }, [allCategories, categorySearch]);
-
-  const filteredProducts = useMemo(() => {
-    const term = normalizeText(query.trim());
-    const list = stats.quoteProducts.filter((p) => {
-      if (selectedArea !== "all" && p.areaId !== selectedArea) return false;
-      if (selectedCategory !== "all" && p.categoryName !== selectedCategory) return false;
-      if (!term) return true;
-      return (
-        normalizeText(p.name).includes(term) ||
-        normalizeText(p.categoryName).includes(term)
-      );
-    });
-    if (sortOrder === "desc") {
-      return [...list].reverse();
-    }
-    return list;
-  }, [stats.quoteProducts, query, selectedArea, selectedCategory, sortOrder]);
-
-  const visibleProducts = useMemo(
-    () => filteredProducts.slice(0, visibleCount),
-    [filteredProducts, visibleCount]
+  // Índice pre-normalizado para filtrado instantáneo multi-palabra sin acentos ni mayúsculas
+  const indexedProducts = useMemo<IndexedProduct[]>(
+    () =>
+      stats.quoteProducts.map((product) => ({
+        product,
+        searchable: normalizeText(`${product.name} ${product.categoryName}`),
+      })),
+    [stats.quoteProducts]
   );
 
-  const hasActiveFilters =
-    query.trim().length > 0 || selectedArea !== "all" || selectedCategory !== "all";
+  // Agrupar las 29 categorías reales de Neon dentro de las 4 áreas clínicas
+  const areaTree = useMemo(() => {
+    return AREA_GROUPS.map((group) => {
+      const catMap = new Map<string, { name: string; count: number; color: string }>();
+      let total = 0;
+      for (const p of stats.quoteProducts) {
+        if (p.areaId !== group.id) continue;
+        total += 1;
+        const existing = catMap.get(p.categoryName);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          catMap.set(p.categoryName, { name: p.categoryName, count: 1, color: p.color });
+        }
+      }
+      const subcategories = Array.from(catMap.values()).sort(
+        (a, b) => b.count - a.count || a.name.localeCompare(b.name, "es")
+      );
+      return { ...group, total, subcategories };
+    });
+  }, [stats.quoteProducts]);
 
-  const activeHeading =
-    selectedCategory !== "all"
-      ? selectedCategory
-      : selectedArea !== "all"
-        ? (AREA_OPTIONS.find((a) => a.id === selectedArea)?.label ?? "Catálogo")
-        : "Todos los productos";
+  // ¿El usuario aún no ha buscado ni seleccionado categoría/área?
+  const isIdleView =
+    query.trim().length === 0 &&
+    selectedArea === "all" &&
+    selectedCategory === "all";
 
-  const whatsappUrl = buildWhatsAppQuoteUrl(quote, requesterName);
+  // Búsqueda multi-palabra en cualquier orden ("urico biome")
+  const filteredProducts = useMemo(() => {
+    if (isIdleView) return [];
+    const tokens = normalizeText(query.trim())
+      .split(/\s+/)
+      .filter(Boolean);
 
-  const resetAllFilters = () => {
+    const results: NeonQuoteProduct[] = [];
+    for (const entry of indexedProducts) {
+      if (selectedArea !== "all" && entry.product.areaId !== selectedArea) continue;
+      if (selectedCategory !== "all" && entry.product.categoryName !== selectedCategory) {
+        continue;
+      }
+      if (tokens.length > 0 && !tokens.every((token) => entry.searchable.includes(token))) {
+        continue;
+      }
+      results.push(entry.product);
+    }
+    return results;
+  }, [indexedProducts, isIdleView, query, selectedArea, selectedCategory]);
+
+  // Cálculo de paginación limpia (12 productos por página = 4 filas × 3 columnas)
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredProducts.slice(start, start + PAGE_SIZE);
+  }, [filteredProducts, safePage]);
+
+  const visiblePageNumbers = useMemo(
+    () => getVisiblePageNumbers(safePage, totalPages),
+    [safePage, totalPages]
+  );
+
+  const pageRangeStart =
+    filteredProducts.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
+  const pageRangeEnd = Math.min(safePage * PAGE_SIZE, filteredProducts.length);
+
+  const resetListScroll = () => {
+    setCurrentPage(1);
+    if (listViewportRef.current) {
+      listViewportRef.current.scrollTop = 0;
+    }
+  };
+
+  const goToPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    setCurrentPage(clamped);
+    listViewportRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const goToGuidedHome = () => {
     setQuery("");
     setSelectedArea("all");
     setSelectedCategory("all");
-    setVisibleCount(INITIAL_BATCH);
+    setMobileCategoriesOpen(false);
+    resetListScroll();
   };
 
-  const renderSidebarContent = () => (
-    <div className="space-y-4">
-      {/* Buscador interno de categorías */}
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#0d7c8c]"
-          aria-hidden="true"
-        />
-        <input
-          type="text"
-          value={categorySearch}
-          onChange={(e) => setCategorySearch(e.target.value)}
-          placeholder="Filtrar marca o línea..."
-          aria-label="Filtrar marca o línea"
-          className="h-9 w-full rounded-xl border border-[#082229]/12 bg-[#F6FAFA] pl-8.5 pr-7 text-xs font-medium text-[#082229] placeholder:text-[#163840]/45 outline-none transition focus:border-[#0d7c8c] focus:bg-white"
-        />
-        {categorySearch && (
+  const handleSelectArea = (areaId: AreaId) => {
+    setSelectedArea(areaId);
+    setSelectedCategory("all");
+    setExpandedAreas((prev) => ({ ...prev, [areaId]: true }));
+    setMobileCategoriesOpen(false);
+    resetListScroll();
+  };
+
+  const handleSelectSubcategory = (areaId: AreaId, categoryName: string) => {
+    setSelectedArea(areaId);
+    setSelectedCategory(categoryName);
+    setExpandedAreas((prev) => ({ ...prev, [areaId]: true }));
+    setMobileCategoriesOpen(false);
+    resetListScroll();
+  };
+
+  const toggleAreaAccordion = (areaId: AreaId) => {
+    setExpandedAreas((prev) => ({ ...prev, [areaId]: !prev[areaId] }));
+  };
+
+  const handleAddCustomProduct = () => {
+    const clean = query.trim();
+    if (!clean) return;
+    const customId = `custom:${normalizeText(clean).replace(/\s+/g, "-")}`;
+    addQuoteProduct(customId, "consulta", {
+      name: clean,
+      categoryLabel: "Producto a consultar",
+      color: "#0d7c8c",
+    });
+    setQuery("");
+    resetListScroll();
+    searchInputRef.current?.focus();
+  };
+
+  const activeAreaGroup =
+    selectedArea !== "all" ? areaTree.find((g) => g.id === selectedArea) ?? null : null;
+
+  const activeContextLabel =
+    selectedCategory !== "all"
+      ? selectedCategory
+      : activeAreaGroup
+        ? activeAreaGroup.label
+        : `Resultados para “${query.trim()}”`;
+
+  const whatsappUrl = buildWhatsAppQuoteUrl(quote, requesterName);
+
+  const renderAreaAccordionList = () => (
+    <div className="divide-y divide-[#082229]/[0.06]">
+      {areaTree.map((group) => {
+        const isExpanded = expandedAreas[group.id];
+        const isAreaActive = selectedArea === group.id;
+        const Icon = group.icon;
+
+        return (
+          <div key={group.id} className="py-1.5 first:pt-0 last:pb-0">
+            <div
+              className={`flex items-center gap-1 rounded-2xl p-1 transition-colors ${
+                isAreaActive
+                  ? "bg-[#082229]/[0.055]"
+                  : "hover:bg-[#082229]/[0.03]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectArea(group.id)}
+                className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left"
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${
+                    isAreaActive
+                      ? "bg-gradient-to-br from-[#2EAAB8] to-[#85AF3D] text-white shadow-[0_6px_14px_rgba(46,170,184,0.28)]"
+                      : "bg-[#F2F6F7] text-[#163840]/75 group-hover:bg-white group-hover:text-[#082229]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`truncate text-[13.5px] leading-tight ${
+                      isAreaActive
+                        ? "font-extrabold text-[#082229]"
+                        : "font-semibold text-[#163840]"
+                    }`}
+                  >
+                    {group.label}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] font-medium text-[#163840]/55 tabular-nums">
+                    {group.subcategories.length}{" "}
+                    {group.subcategories.length === 1 ? "línea" : "líneas"} · {group.total}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleAreaAccordion(group.id)}
+                aria-expanded={isExpanded}
+                aria-label={`${isExpanded ? "Contraer" : "Expandir"} ${group.label}`}
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#163840]/45 transition hover:bg-[#082229]/[0.06] hover:text-[#082229]"
+              >
+                <ChevronRight
+                  className={`h-4 w-4 transition-transform duration-200 ${
+                    isExpanded ? "rotate-90 text-[#082229]" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
+            <div
+              className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="space-y-0.5 px-1.5 pb-2 pt-1.5">
+                  {group.subcategories.map((sub) => {
+                    const subActive = selectedCategory === sub.name;
+                    return (
+                      <button
+                        key={sub.name}
+                        type="button"
+                        onClick={() => handleSelectSubcategory(group.id, sub.name)}
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-[12.5px] transition ${
+                          subActive
+                            ? "bg-[#082229] font-semibold text-white shadow-[0_4px_12px_rgba(8,34,41,0.18)]"
+                            : "font-medium text-[#163840]/85 hover:bg-[#082229]/[0.05] hover:text-[#082229]"
+                        }`}
+                      >
+                        <span className="truncate">{sub.name}</span>
+                        <span
+                          className={`shrink-0 text-[11px] font-semibold tabular-nums ${
+                            subActive ? "text-[#a3e635]" : "text-[#163840]/45"
+                          }`}
+                        >
+                          {sub.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const renderQuotePanelContent = (isMobileSheet = false) => (
+    <div className="relative flex h-full flex-col overflow-hidden">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/45 to-transparent"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-cyan-400/10 blur-3xl"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-16 -left-16 h-44 w-44 rounded-full bg-[#85AF3D]/10 blur-3xl"
+      />
+
+      {/* Encabezado limpio coherente con Líneas clínicas */}
+      <div className="relative flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-5 py-4">
+        <div className="min-w-0">
+          <h2 className="text-lg font-extrabold leading-tight tracking-tight text-white">
+            Mi{" "}
+            <span className="bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent">
+              cotización
+            </span>
+          </h2>
+          <p className="mt-0.5 text-xs font-medium text-teal-100/60 tabular-nums">
+            {quoteStats.totalUnits === 0
+              ? "Sin productos seleccionados"
+              : `${quoteStats.uniqueProducts} ${
+                  quoteStats.uniqueProducts === 1 ? "producto" : "productos"
+                } · ${quoteStats.totalUnits} ${
+                  quoteStats.totalUnits === 1 ? "unidad" : "unidades"
+                }`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setCategorySearch("")}
-            aria-label="Limpiar filtro de categoría"
-            className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-[#163840]/50 hover:text-[#082229]"
+            onClick={() => {
+              clearQuote();
+              setRequesterName("");
+            }}
+            disabled={quote.items.length === 0 && requesterName.trim().length === 0}
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-white/12 bg-white/[0.06] px-2.5 text-xs font-semibold text-teal-100/80 transition hover:border-red-400/45 hover:bg-red-500/15 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-white/12 disabled:hover:bg-white/[0.06] disabled:hover:text-teal-100/80"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Vaciar
           </button>
+          {isMobileSheet && (
+            <button
+              type="button"
+              onClick={() => setMobileQuoteOpen(false)}
+              aria-label="Cerrar cotización"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Lista compacta tipo ticket de pedido (1 fila por producto, sin cajas vacías) */}
+      <div className="prosalud-scroll-dark relative flex-1 overflow-y-auto px-3 py-2">
+        {quote.items.length === 0 ? (
+          <div className="flex h-full min-h-[180px] flex-col items-center justify-center px-5 text-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.07] text-cyan-300">
+              <FlaskConical className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <p className="mt-3 text-sm font-bold text-white">Arma tu pedido</p>
+            <p className="mt-1 max-w-[230px] text-xs leading-relaxed text-teal-100/60">
+              Agrega reactivos o insumos desde el catálogo y envíalos en un mensaje listo por
+              WhatsApp.
+            </p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-white/[0.07]">
+            {quote.items.map((item) => {
+              const fallback = stats.quoteProducts.find((p) => p.id === item.productId);
+              const label = item.name ?? fallback?.name ?? item.productId;
+              const cat = item.categoryLabel ?? fallback?.categoryName;
+              const dotColor = item.color ?? fallback?.color ?? "#38bdf8";
+              return (
+                <li
+                  key={item.productId}
+                  className="group flex items-center justify-between gap-2.5 rounded-xl px-2 py-2.5 transition hover:bg-white/[0.04]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p
+                      title={label}
+                      className="truncate text-[13px] font-semibold leading-snug text-white"
+                    >
+                      {label}
+                    </p>
+                    {cat && (
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-teal-200/55">
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: dotColor }}
+                        />
+                        <span className="truncate">{cat}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <div className="inline-flex h-7 items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.07] px-0.5">
+                      <button
+                        type="button"
+                        onClick={() => updateQuoteQuantity(item.productId, -1)}
+                        aria-label={`Restar uno de ${label}`}
+                        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-teal-100/80 transition hover:bg-white/15 hover:text-white"
+                      >
+                        <Minus className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      <span className="min-w-5 text-center text-xs font-bold tabular-nums text-white">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateQuoteQuantity(item.productId, 1)}
+                        aria-label={`Sumar uno de ${label}`}
+                        className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[#a3e635] transition hover:bg-white/15"
+                      >
+                        <Plus className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => removeQuoteProduct(item.productId)}
+                      aria-label={`Quitar ${label}`}
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-white/35 transition hover:bg-red-500/15 hover:text-red-300"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
 
-      {/* Acceso rápido a todo el inventario */}
-      <button
-        type="button"
-        onClick={() => {
-          setSelectedArea("all");
-          setSelectedCategory("all");
-          setVisibleCount(INITIAL_BATCH);
-          setMobileFiltersOpen(false);
-        }}
-        className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition ${
-          selectedArea === "all" && selectedCategory === "all"
-            ? "bg-[#082229] text-white shadow-2xs"
-            : "bg-[#F4F9F9] text-[#082229] hover:bg-[#E7F4F5]"
-        }`}
-      >
-        <span>Todos los productos</span>
-        <span
-          className={`tabular-nums ${
-            selectedArea === "all" && selectedCategory === "all"
-              ? "text-cyan-200"
-              : "text-[#163840]/60"
-          }`}
+      {/* Pie fijo: resumen + nombre opcional + Enviar por WhatsApp */}
+      <div className="relative shrink-0 space-y-2.5 border-t border-white/[0.08] bg-[#05141B]/65 p-4">
+        {quoteStats.totalUnits > 0 && (
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-teal-100/65">Total seleccionado</span>
+            <span className="font-extrabold tabular-nums text-[#a3e635]">
+              {quoteStats.totalUnits} {quoteStats.totalUnits === 1 ? "unidad" : "unidades"}
+            </span>
+          </div>
+        )}
+
+        <input
+          type="text"
+          value={requesterName}
+          onChange={(e) => setRequesterName(e.target.value)}
+          placeholder="Tu nombre o laboratorio (opcional)"
+          aria-label="Tu nombre o laboratorio"
+          className="h-10 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-xs text-white placeholder:text-teal-100/45 outline-none transition focus:border-cyan-300/60 focus:bg-white/10"
+        />
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#85AF3D] to-[#6E9B2D] px-4 text-sm font-bold text-white shadow-[0_10px_24px_rgba(133,175,61,0.34)] transition hover:brightness-105 active:scale-[0.99]"
         >
-          {stats.totalProducts}
-        </span>
-      </button>
-
-      {/* Filtro por línea clínica */}
-      <div>
-        <p className="px-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#163840]/55">
-          Líneas clínicas
-        </p>
-        <div className="mt-1.5 space-y-1">
-          {AREA_OPTIONS.map((area) => {
-            const active = selectedArea === area.id && selectedCategory === "all";
-            return (
-              <button
-                key={area.id}
-                type="button"
-                onClick={() => {
-                  setSelectedArea(area.id);
-                  setSelectedCategory("all");
-                  setVisibleCount(INITIAL_BATCH);
-                  setMobileFiltersOpen(false);
-                }}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
-                  active
-                    ? "bg-[#E6F4F5] font-bold text-[#082229]"
-                    : "text-[#163840]/80 hover:bg-[#F3F8F9] hover:text-[#082229]"
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: area.color }}
-                  />
-                  <span className="truncate">{area.label}</span>
-                </span>
-                <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#163840]/55">
-                  {areaCounts[area.id]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Categorías y marcas reales de Neon */}
-      <div>
-        <p className="px-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#163840]/55">
-          Marcas y categorías ({visibleCategories.length})
-        </p>
-        <div className="prosalud-scroll mt-1.5 max-h-[380px] space-y-0.5 overflow-y-auto pr-1">
-          {visibleCategories.length === 0 ? (
-            <p className="px-3 py-4 text-center text-xs text-[#163840]/55">
-              Sin coincidencias
-            </p>
-          ) : (
-            visibleCategories.map((cat) => {
-              const active = selectedCategory === cat.name;
-              return (
-                <button
-                  key={cat.name}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCategory(active ? "all" : cat.name);
-                    setVisibleCount(INITIAL_BATCH);
-                    setMobileFiltersOpen(false);
-                  }}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                    active
-                      ? "bg-[#E6F4F5] font-bold text-[#082229]"
-                      : "font-medium text-[#163840]/80 hover:bg-[#F3F8F9] hover:text-[#082229]"
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: cat.color }}
-                    />
-                    <span className="truncate">{cat.name}</span>
-                  </span>
-                  <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#163840]/50">
-                    {cat.count}
-                  </span>
-                </button>
-              );
-            })
-          )}
-        </div>
+          <MessageCircle className="h-4 w-4" aria-hidden="true" />
+          <span>
+            {quoteStats.totalUnits > 0
+              ? `Enviar por WhatsApp (${quoteStats.totalUnits})`
+              : "Enviar por WhatsApp"}
+          </span>
+        </a>
       </div>
     </div>
   );
 
   return (
-    <div className="relative z-20 min-h-screen bg-[#F3F8F8]">
-      {/* Cabecera oscura petróleo compacta */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#06161C] via-[#0A252E] to-[#0E3642] pb-8 pt-24 text-white sm:pt-28">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-20 top-0 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-[#85AF3D]/15 blur-3xl"
-        />
+    <div className="relative z-20 flex h-[100dvh] flex-col overflow-hidden bg-gradient-to-br from-[#D4E7E8] via-[#D2E6DC] to-[#D4E6C6] pt-[74px] sm:pt-[84px]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_50%_at_86%_12%,rgba(26,107,120,0.22),transparent_68%),radial-gradient(ellipse_58%_52%_at_12%_86%,rgba(133,175,61,0.26),transparent_66%)]"
+      />
 
-        <div className="relative mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
-          <Link
-            href="/#cotizador"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-200/85 transition hover:text-white"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Volver al inicio
-          </Link>
+      {/* Contenedor flotante centrado con 3 paneles redondeados */}
+      <div className="relative mx-auto flex min-h-0 w-full max-w-[1480px] flex-1 gap-3.5 px-3 pb-16 pt-1 sm:px-5 lg:pb-4">
+        {/* ZONA 1 (ESCRITORIO): 4 áreas colapsables con diseño editorial */}
+        <aside
+          aria-label="Áreas y categorías del catálogo"
+          className="hidden shrink-0 flex-col overflow-hidden rounded-3xl border border-white/90 bg-white/82 shadow-[0_16px_38px_rgba(8,34,41,0.08)] backdrop-blur-xl lg:flex lg:w-[272px] xl:w-[288px]"
+        >
+          <div className="shrink-0 border-b border-[#082229]/8 px-5 py-4">
+            <h2 className="text-lg font-extrabold leading-tight tracking-tight text-[#082229]">
+              Líneas{" "}
+              <span className="bg-gradient-to-r from-[#0284c7] via-[#0d9488] to-[#65a30d] bg-clip-text text-transparent">
+                clínicas
+              </span>
+            </h2>
+            <p className="mt-0.5 text-xs font-medium text-[#163840]/60">
+              Filtra por área o marca
+            </p>
+          </div>
 
-          <div className="mt-3 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-                Catálogo{" "}
-                <span className="bg-gradient-to-r from-[#38bdf8] via-[#4ade80] to-[#a3e635] bg-clip-text text-transparent">
-                  completo
+          <nav className="prosalud-scroll flex-1 overflow-y-auto p-3">
+            {renderAreaAccordionList()}
+          </nav>
+        </aside>
+
+        {/* ZONA 2 (CENTRO): Buscador fijo + Entrada guiada / Filas virtualizadas */}
+        <section
+          aria-label="Buscador y productos"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/95 bg-white/90 shadow-[0_18px_44px_rgba(8,34,41,0.09)] backdrop-blur-xl"
+        >
+          {/* Barra superior fija */}
+          <div className="shrink-0 border-b border-[#082229]/8 bg-white/80 px-3 py-2.5 sm:px-4">
+            <div className="flex items-center gap-2">
+              {/* Desplegable de áreas solo en móvil */}
+              <button
+                type="button"
+                onClick={() => setMobileCategoriesOpen((prev) => !prev)}
+                aria-expanded={mobileCategoriesOpen}
+                className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border px-3 text-xs font-bold transition lg:hidden ${
+                  selectedArea !== "all" || selectedCategory !== "all" || mobileCategoriesOpen
+                    ? "border-[#0d7c8c] bg-[#E8F6F7] text-[#082229]"
+                    : "border-[#082229]/12 bg-white text-[#082229]"
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#0d7c8c]" aria-hidden="true" />
+                <span className="max-w-[88px] truncate">
+                  {selectedCategory !== "all"
+                    ? selectedCategory
+                    : activeAreaGroup
+                      ? activeAreaGroup.label
+                      : "Áreas"}
                 </span>
-              </h1>
-              <p className="mt-1.5 text-sm text-teal-100/75">
-                {stats.totalProducts} productos activos en {allCategories.length} marcas y líneas
-                clínicas · Selecciona tus ítems y envía tu cotización por WhatsApp.
-              </p>
-            </div>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${
+                    mobileCategoriesOpen ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
 
-            {/* Buscador global protagonista */}
-            <div className="flex w-full items-center gap-2.5 lg:max-w-xl">
+              {/* Buscador multi-palabra */}
               <div className="relative flex-1">
                 <Search
-                  className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-cyan-300"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0d7c8c]"
                   aria-hidden="true"
                 />
                 <input
-                  type="text"
+                  ref={searchInputRef}
+                  type="search"
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
-                    setVisibleCount(INITIAL_BATCH);
+                    resetListScroll();
                   }}
-                  placeholder="Buscar reactivo, prueba ELISA, marca, equipo..."
-                  aria-label="Buscar en catálogo completo"
-                  className="h-12 w-full rounded-2xl border border-white/15 bg-white/[0.08] pl-11 pr-10 text-sm text-white placeholder:text-teal-100/50 backdrop-blur-md outline-none transition focus:border-cyan-300/60 focus:bg-white/[0.12]"
+                  placeholder="Buscar producto o marca (ej. urico biome)..."
+                  aria-label="Buscar productos por nombre o marca"
+                  className="h-10 w-full rounded-2xl border border-[#082229]/12 bg-[#F4FAFA] pl-10 pr-9 text-sm font-medium text-[#082229] placeholder:text-[#163840]/50 outline-none transition focus:border-[#0d7c8c] focus:bg-white focus:ring-2 focus:ring-[#35A7B4]/20 [&::-webkit-search-cancel-button]:hidden"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => {
                       setQuery("");
-                      setVisibleCount(INITIAL_BATCH);
+                      resetListScroll();
+                      searchInputRef.current?.focus();
                     }}
                     aria-label="Limpiar búsqueda"
-                    className="absolute right-3 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-teal-100/70 hover:bg-white/15 hover:text-white"
+                    className="absolute right-2.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[#163840]/60 transition hover:bg-[#082229]/10 hover:text-[#082229]"
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setMobileFiltersOpen((prev) => !prev)}
-                className="inline-flex h-12 shrink-0 cursor-pointer items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-4 text-xs font-bold text-white transition hover:bg-white/15 lg:hidden"
-              >
-                <Filter className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-                Filtros
-              </button>
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* Workspace de 3 columnas a pantalla completa */}
-      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        {/* Panel móvil de filtros */}
-        {mobileFiltersOpen && (
-          <div className="mb-5 rounded-3xl border border-[#082229]/10 bg-white p-4 shadow-sm lg:hidden">
-            {renderSidebarContent()}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-          {/* Columna 1: Sidebar fijo de categorías y marcas */}
-          <aside className="hidden lg:sticky lg:top-24 lg:block lg:w-[270px] xl:w-[285px] lg:shrink-0">
-            <div className="rounded-3xl border border-[#082229]/10 bg-white p-4 shadow-[0_10px_28px_rgba(8,34,41,0.05)]">
-              {renderSidebarContent()}
-            </div>
-          </aside>
-
-          {/* Columna 2: Lista/Tabla rápida de productos */}
-          <div className="min-w-0 flex-1">
-            {/* Barra de contexto y orden */}
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-extrabold tracking-tight text-[#082229]">
-                  {activeHeading}
-                </h2>
-                <span className="rounded-full bg-[#082229]/[0.07] px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#163840]">
-                  {filteredProducts.length}
-                </span>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#E6F4F5] px-2.5 py-0.5 text-xs font-semibold text-[#0d7c8c] transition hover:bg-[#082229] hover:text-white"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                    Limpiar
-                  </button>
-                )}
+            {/* Panel desplegable de 4 áreas en móvil */}
+            {mobileCategoriesOpen && (
+              <div className="prosalud-scroll mt-2.5 max-h-[52vh] overflow-y-auto rounded-2xl border border-[#082229]/10 bg-[#F4FAFA] p-2 lg:hidden">
+                {renderAreaAccordionList()}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"))}
-                className="inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full border border-[#082229]/12 bg-white px-3 text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]/45"
-              >
-                <ArrowUpDown className="h-3.5 w-3.5 text-[#0d7c8c]" aria-hidden="true" />
-                <span>{sortOrder === "asc" ? "A → Z" : "Z → A"}</span>
-              </button>
-            </div>
-
-            {/* Tabla densa estilo hoja de pedido clínica */}
-            <div className="overflow-hidden rounded-3xl border border-[#082229]/10 bg-white shadow-[0_12px_32px_rgba(8,34,41,0.05)]">
-              {visibleProducts.length === 0 ? (
-                <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-                  <Search className="h-8 w-8 text-[#0d7c8c]/50" aria-hidden="true" />
-                  <p className="mt-3 text-base font-bold text-[#082229]">
-                    No encontramos productos con esos filtros
-                  </p>
-                  <p className="mt-1 max-w-sm text-sm text-[#163840]/70">
-                    Prueba otro término o limpia los filtros activos para explorar todo el catálogo.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="mt-4 cursor-pointer rounded-full bg-[#082229] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#0d7c8c]"
-                  >
-                    Ver todos los productos
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="hidden border-b border-[#082229]/8 bg-[#F8FBFB] px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#163840]/55 sm:grid sm:grid-cols-[1fr_170px_130px] sm:items-center sm:gap-4">
-                    <span>Producto</span>
-                    <span>Marca / Línea</span>
-                    <span className="text-right">Cotización</span>
-                  </div>
-
-                  <ul className="divide-y divide-[#082229]/[0.07]">
-                    {visibleProducts.map((product) => {
-                      const qty = quantityByProduct.get(product.id) ?? 0;
-                      return (
-                        <li
-                          key={product.id}
-                          className={`flex flex-col gap-2.5 px-4 py-3 transition sm:grid sm:grid-cols-[1fr_170px_130px] sm:items-center sm:gap-4 sm:px-5 ${
-                            qty > 0 ? "bg-[#F0F9FA]" : "hover:bg-[#FAFDFD]"
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold leading-snug text-[#082229]">
-                              {product.name}
-                            </p>
-                          </div>
-
-                          <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedCategory(product.categoryName);
-                                setVisibleCount(INITIAL_BATCH);
-                              }}
-                              className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-[#082229]/[0.05] px-2.5 py-1 text-xs font-medium text-[#163840]/80 transition hover:bg-[#E6F4F5] hover:text-[#082229]"
-                            >
-                              <span
-                                aria-hidden="true"
-                                className="h-1.5 w-1.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: product.color }}
-                              />
-                              <span className="truncate">{product.categoryName}</span>
-                            </button>
-                          </div>
-
-                          <div className="flex justify-end">
-                            {qty === 0 ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  addQuoteProduct(product.id, product.areaId, {
-                                    name: product.name,
-                                    categoryLabel: product.categoryName,
-                                    color: product.color,
-                                  })
-                                }
-                                className="inline-flex h-8.5 cursor-pointer items-center gap-1 rounded-full border border-[#082229]/12 bg-[#F5FAFA] px-3.5 text-xs font-bold text-[#082229] transition hover:border-[#082229] hover:bg-[#082229] hover:text-white"
-                              >
-                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                Agregar
-                              </button>
-                            ) : (
-                              <div className="inline-flex items-center gap-1 rounded-full border border-[#0d7c8c]/35 bg-white p-0.5 shadow-2xs">
-                                <button
-                                  type="button"
-                                  onClick={() => updateQuoteQuantity(product.id, -1)}
-                                  aria-label={`Restar ${product.name}`}
-                                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#F4FAFA] text-[#082229] transition hover:bg-red-50 hover:text-red-600"
-                                >
-                                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                                <span className="min-w-6 text-center text-[13px] font-extrabold tabular-nums text-[#082229]">
-                                  {qty}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    addQuoteProduct(product.id, product.areaId, {
-                                      name: product.name,
-                                      categoryLabel: product.categoryName,
-                                      color: product.color,
-                                    })
-                                  }
-                                  aria-label={`Sumar ${product.name}`}
-                                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#082229] text-white transition hover:bg-[#0d7c8c]"
-                                >
-                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-
-                  {/* Carga progresiva para listados largos */}
-                  {filteredProducts.length > visibleProducts.length && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#082229]/8 bg-[#F8FBFB] px-5 py-3.5">
-                      <span className="text-xs font-medium text-[#163840]/70 tabular-nums">
-                        Mostrando {visibleProducts.length} de {filteredProducts.length} productos
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setVisibleCount((c) => c + BATCH_STEP)}
-                          className="cursor-pointer rounded-full bg-[#082229] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#0d7c8c]"
-                        >
-                          Cargar {Math.min(BATCH_STEP, filteredProducts.length - visibleProducts.length)}{" "}
-                          más
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVisibleCount(filteredProducts.length)}
-                          className="cursor-pointer rounded-full border border-[#082229]/15 bg-white px-4 py-2 text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]"
-                        >
-                          Ver todos ({filteredProducts.length})
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            )}
           </div>
 
-          {/* Columna 3: Ticket sticky. Solo aparece cuando hay productos agregados. */}
-          {quote.items.length > 0 && (
-          <aside className="lg:sticky lg:top-24 lg:w-[335px] xl:w-[360px] lg:shrink-0">
-            <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-[#071D24] via-[#0B2B34] to-[#0E3642] p-5 text-white shadow-[0_22px_48px_rgba(8,34,41,0.2)]">
-              <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-[#a3e635]">
-                    <ClipboardList className="h-5 w-5" aria-hidden="true" />
+          {/* CONTENIDO CENTRAL: Cabecera de contexto limpia */}
+          {!isIdleView && (
+            <div className="shrink-0 border-b border-[#082229]/8 bg-white/70 px-4 py-2.5 sm:px-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <h2 className="truncate text-sm font-extrabold tracking-tight text-[#082229]">
+                    {activeContextLabel}
+                  </h2>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-[#163840]/50">
+                    {filteredProducts.length}{" "}
+                    {filteredProducts.length === 1 ? "producto" : "productos"}
                   </span>
-                  <div>
-                    <h2 className="text-base font-extrabold leading-tight tracking-tight text-white">
-                      Tu cotización
-                    </h2>
-                    <p className="mt-0.5 text-xs text-teal-200/75">
-                      {quoteStats.totalUnits === 0
-                        ? "Selecciona ítems de la tabla"
-                        : `${quoteStats.uniqueProducts} ítems · ${quoteStats.totalUnits} unidades`}
-                    </p>
-                  </div>
                 </div>
 
-                {quote.items.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={clearQuote}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-teal-100/80 transition hover:border-red-400/40 hover:text-red-300"
-                  >
-                    <Trash2 className="h-3 w-3" aria-hidden="true" />
-                    Vaciar
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={goToGuidedHome}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#163840]/65 transition hover:bg-[#082229]/[0.06] hover:text-[#082229]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Limpiar
+                </button>
               </div>
+            </div>
+          )}
 
-              <div className="prosalud-scroll-dark mt-4 max-h-[340px] min-h-[200px] space-y-2 overflow-y-auto pr-1">
-                {quote.items.length === 0 ? (
-                  <div className="flex min-h-[200px] flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-6 text-center">
-                    <FlaskConical
-                      className="h-7 w-7 text-cyan-300/70"
-                      aria-hidden="true"
-                    />
-                    <p className="mt-3 text-sm font-bold text-white">Lista vacía</p>
-                    <p className="mt-1 text-xs leading-relaxed text-teal-100/65">
-                      Haz clic en &ldquo;+ Agregar&rdquo; junto a cualquier producto para armar tu
-                      pedido.
-                    </p>
-                  </div>
-                ) : (
-                  quote.items.map((item) => {
-                    const fallback = stats.quoteProducts.find((p) => p.id === item.productId);
-                    const label = item.name ?? fallback?.name ?? item.productId;
-                    const cat = item.categoryLabel ?? fallback?.categoryName;
-                    return (
-                      <div
-                        key={item.productId}
-                        className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/10 bg-white/[0.06] px-3.5 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-white">{label}</p>
-                          {cat && (
-                            <p className="mt-0.5 truncate text-[11.5px] text-teal-200/65">{cat}</p>
+          <div ref={listViewportRef} className="prosalud-scroll flex-1 overflow-y-auto">
+            {isIdleView ? (
+              <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F4F5] text-[#0d7c8c]">
+                  <Search className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="mt-3.5 text-base font-extrabold tracking-tight text-[#082229]">
+                  Busca un producto o elige una categoría
+                </p>
+                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#163840]/70">
+                  <span className="hidden lg:inline">
+                    Escribe arriba por nombre o marca (ej. urico biome) o selecciona un área clínica
+                    a la izquierda.
+                  </span>
+                  <span className="lg:hidden">
+                    Escribe arriba por nombre o marca (ej. urico biome) o toca &ldquo;Áreas&rdquo;.
+                  </span>
+                </p>
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
+                <p className="text-base font-bold text-[#082229]">
+                  No encontramos coincidencias
+                  {query.trim() ? ` para “${query.trim()}”` : ""}
+                </p>
+                <p className="mt-1 max-w-md text-xs text-[#163840]/70">
+                  {query.trim()
+                    ? "Puedes agregarlo directamente a tu lista como producto a consultar y te confirmamos disponibilidad por WhatsApp."
+                    : "Prueba seleccionando otra área o categoría."}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {query.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleAddCustomProduct}
+                      className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[#082229] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0d7c8c]"
+                    >
+                      <Plus className="h-4 w-4 text-[#a3e635]" aria-hidden="true" />
+                      Agregar &ldquo;{query.trim()}&rdquo; como producto a consultar
+                    </button>
+                  )}
+                  {(selectedArea !== "all" || selectedCategory !== "all") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedArea("all");
+                        setSelectedCategory("all");
+                        resetListScroll();
+                      }}
+                      className="h-10 cursor-pointer rounded-full border border-[#082229]/15 bg-white px-4 text-xs font-bold text-[#082229] transition hover:border-[#0d7c8c]"
+                    >
+                      Buscar en todo el catálogo
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 sm:p-4 lg:grid-cols-3">
+                {paginatedProducts.map((product, idx) => {
+                  const isMiddleCol = idx % 3 === 1;
+                  const qty = quantityByProduct.get(product.id) ?? 0;
+                  const added = qty > 0;
+                  return (
+                    <article
+                      key={product.id}
+                      className={`flex min-h-[138px] flex-col justify-between rounded-2xl border p-3.5 transition-all duration-200 ${
+                        added
+                          ? "border-[#0d7c8c] bg-[#DFF2F5] shadow-[0_8px_22px_rgba(13,124,140,0.14)] ring-1 ring-[#0d7c8c]/25"
+                          : isMiddleCol
+                            ? "border-[#35A7B4]/22 bg-gradient-to-br from-[#ECF7FA] via-[#F2FAFC] to-[#F7FCFD] shadow-[0_2px_10px_rgba(13,124,140,0.04)] hover:border-[#0d7c8c]/45 hover:shadow-[0_10px_24px_rgba(8,34,41,0.08)]"
+                            : "border-[#082229]/[0.09] bg-white shadow-[0_2px_10px_rgba(8,34,41,0.03)] hover:border-[#0d7c8c]/40 hover:shadow-[0_10px_24px_rgba(8,34,41,0.08)]"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-[#163840]/65">
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: product.color }}
+                            />
+                            <span className="truncate">{product.categoryName}</span>
+                          </span>
+
+                          {added && (
+                            <span className="shrink-0 rounded-full bg-[#082229] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#a3e635]">
+                              {qty} u.
+                            </span>
                           )}
                         </div>
-                        <div className="inline-flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => updateQuoteQuantity(item.productId, -1)}
-                            aria-label={`Quitar uno de ${label}`}
-                            className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
-                          >
-                            <Minus className="h-3 w-3" aria-hidden="true" />
-                          </button>
-                          <span className="min-w-5 text-center text-xs font-bold tabular-nums text-cyan-200">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuoteQuantity(item.productId, 1)}
-                            aria-label={`Agregar uno de ${label}`}
-                            className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
-                          >
-                            <Plus className="h-3 w-3" aria-hidden="true" />
-                          </button>
-                        </div>
+
+                        <h3
+                          title={product.name}
+                          className="mt-2 line-clamp-2 text-[13.5px] font-bold leading-snug text-[#082229]"
+                        >
+                          {product.name}
+                        </h3>
                       </div>
-                    );
-                  })
-                )}
+
+                      <div className="pt-2">
+                        {!added ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              addQuoteProduct(product.id, product.areaId, {
+                                name: product.name,
+                                categoryLabel: product.categoryName,
+                                color: product.color,
+                              })
+                            }
+                            className={`inline-flex h-8.5 w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#082229]/12 text-xs font-bold text-[#082229] transition hover:border-[#082229] hover:bg-[#082229] hover:text-white ${
+                              isMiddleCol ? "bg-white/90" : "bg-[#F6FAFA]"
+                            }`}
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Agregar
+                          </button>
+                        ) : (
+                          <div className="inline-flex h-8.5 w-full items-center justify-between rounded-xl border border-[#0d7c8c]/35 bg-white px-1 shadow-2xs">
+                            <button
+                              type="button"
+                              onClick={() => updateQuoteQuantity(product.id, -1)}
+                              aria-label={`Restar ${product.name}`}
+                              className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-lg bg-[#F4FAFA] text-[#082229] transition hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Minus className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                            <span className="text-xs font-extrabold tabular-nums text-[#082229]">
+                              {qty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                addQuoteProduct(product.id, product.areaId, {
+                                  name: product.name,
+                                  categoryLabel: product.categoryName,
+                                  color: product.color,
+                                })
+                              }
+                              aria-label={`Sumar ${product.name}`}
+                              className="inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-lg bg-[#082229] text-white transition hover:bg-[#0d7c8c]"
+                            >
+                              <Plus className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
+            )}
+          </div>
 
-              <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
-                <input
-                  type="text"
-                  value={requesterName}
-                  onChange={(e) => setRequesterName(e.target.value)}
-                  placeholder="Tu nombre o laboratorio (opcional)"
-                  aria-label="Tu nombre o laboratorio"
-                  className="h-11 w-full rounded-xl border border-white/12 bg-white/[0.06] px-3.5 text-sm text-white placeholder:text-teal-200/45 outline-none transition focus:border-cyan-300/60 focus:bg-white/10"
-                />
+          {/* Barra fija de paginación al pie del panel central */}
+          {!isIdleView && totalPages > 1 && (
+            <div className="shrink-0 border-t border-[#082229]/8 bg-white/85 px-4 py-2.5 sm:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium tabular-nums text-[#163840]/65">
+                  Mostrando {pageRangeStart}–{pageRangeEnd} de {filteredProducts.length}
+                </span>
 
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#85AF3D] px-5 text-sm font-bold text-white shadow-[0_10px_26px_rgba(133,175,61,0.34)] transition hover:bg-[#769E32] active:scale-[0.99]"
-                >
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {quoteStats.totalUnits > 0
-                      ? `Enviar lista (${quoteStats.totalUnits} u.) por WhatsApp`
-                      : "Cotizar por WhatsApp"}
-                  </span>
-                </a>
+                <nav aria-label="Paginación del catálogo" className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => goToPage(safePage - 1)}
+                    disabled={safePage <= 1}
+                    aria-label="Página anterior"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#082229]/12 bg-white px-2.5 text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]/50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Anterior</span>
+                  </button>
+
+                  {visiblePageNumbers.map((token, idx) =>
+                    token === "ellipsis" ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="px-1.5 text-xs font-semibold text-[#163840]/45"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={token}
+                        type="button"
+                        onClick={() => goToPage(token)}
+                        aria-current={token === safePage ? "page" : undefined}
+                        className={`inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-xl px-2 text-xs font-bold tabular-nums transition ${
+                          token === safePage
+                            ? "bg-[#082229] text-white shadow-2xs"
+                            : "text-[#163840]/80 hover:bg-[#082229]/[0.06] hover:text-[#082229]"
+                        }`}
+                      >
+                        {token}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => goToPage(safePage + 1)}
+                    disabled={safePage >= totalPages}
+                    aria-label="Página siguiente"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#082229]/12 bg-white px-2.5 text-xs font-semibold text-[#082229] transition hover:border-[#0d7c8c]/50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <span className="hidden sm:inline">Siguiente</span>
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </nav>
               </div>
             </div>
-          </aside>
           )}
-        </div>
+        </section>
+
+        {/* ZONA 3 (ESCRITORIO): Tarjeta flotante oscura "Mi cotización" */}
+        <aside
+          aria-label="Mi cotización"
+          className="hidden shrink-0 flex-col overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-br from-[#061820] via-[#0A2732] to-[#0E3642] text-white shadow-[0_22px_50px_rgba(6,22,28,0.24)] lg:flex lg:w-[325px] xl:w-[350px]"
+        >
+          {renderQuotePanelContent(false)}
+        </aside>
       </div>
+
+      {/* MÓVIL: Barra inferior fija con el número de productos que abre la cotización */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-[#061820]/96 px-4 py-2.5 text-white shadow-[0_-10px_30px_rgba(4,17,22,0.35)] backdrop-blur-xl lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileQuoteOpen(true)}
+          className="flex w-full cursor-pointer items-center justify-between gap-3"
+        >
+          <span className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-[#a3e635]">
+              <ClipboardList className="h-4.5 w-4.5" aria-hidden="true" />
+            </span>
+            <span className="text-left">
+              <span className="block text-sm font-extrabold leading-tight">
+                Mi cotización ({quoteStats.uniqueProducts})
+              </span>
+              <span className="block text-[11.5px] text-teal-200/75 tabular-nums">
+                {quoteStats.totalUnits === 0
+                  ? "Toca para ver tu pedido"
+                  : `${quoteStats.totalUnits} ${
+                      quoteStats.totalUnits === 1 ? "unidad" : "unidades"
+                    } · Toca para revisar y enviar`}
+              </span>
+            </span>
+          </span>
+          <span className="rounded-full bg-[#85AF3D] px-4 py-2 text-xs font-bold text-white">
+            Ver lista
+          </span>
+        </button>
+      </div>
+
+      {/* MÓVIL: Panel deslizable de Mi cotización */}
+      {mobileQuoteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mi cotización"
+          className="fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs lg:hidden"
+        >
+          <div className="h-[82dvh] w-full overflow-hidden rounded-t-3xl border-t border-white/15 bg-gradient-to-br from-[#061820] via-[#0A2732] to-[#0E3642] text-white shadow-2xl">
+            {renderQuotePanelContent(true)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

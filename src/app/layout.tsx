@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import { ConditionalFooter } from "@/components/layout/ConditionalFooter";
 import { VialStageHost } from "@/components/vial/VialStageClient";
 
 const geistSans = Geist({
@@ -44,7 +45,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
         <main className="flex-1">{children}</main>
 
-        <SiteFooter />
+        <ConditionalFooter>
+          <SiteFooter />
+        </ConditionalFooter>
       </body>
     </html>
   );
