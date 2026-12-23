@@ -4,11 +4,20 @@ import { useSyncExternalStore } from "react";
 import { BRAND_COLORS, CATALOG_PRODUCTS, GROUP_BY_ID, SITE_STATS } from "@/data/catalog";
 import { triggerVialPulse } from "@/lib/vial-store";
 
+export interface QuoteItemMeta {
+  name?: string;
+  categoryLabel?: string;
+  color?: string;
+}
+
 export interface QuoteItem {
   productId: string;
   quantity: number;
   groupId: string;
   addedAt: number;
+  name?: string;
+  categoryLabel?: string;
+  color?: string;
 }
 
 export interface QuoteState {
@@ -16,7 +25,7 @@ export interface QuoteState {
   lastGroupId: string | null;
 }
 
-const STORAGE_KEY = "prosalud_quote_v1";
+const STORAGE_KEY = "prosalud_quote_v2";
 const FULL_VIAL_ITEMS = 12;
 
 let state: QuoteState = { items: [], lastGroupId: null };
@@ -46,7 +55,12 @@ export function hydrateQuoteStore(): void {
     if (Array.isArray(parsed.items)) {
       state = {
         items: parsed.items.filter(
-          (i) => typeof i.productId === "string" && typeof i.quantity === "number" && i.quantity > 0
+          (i) =>
+            typeof i.productId === "string" &&
+            typeof i.quantity === "number" &&
+            i.quantity > 0 &&
+            typeof i.name === "string" &&
+            i.name.trim().length > 0
         ),
         lastGroupId: typeof parsed.lastGroupId === "string" ? parsed.lastGroupId : null,
       };
@@ -57,15 +71,37 @@ export function hydrateQuoteStore(): void {
   }
 }
 
-export function addQuoteProduct(productId: string, groupId: string): void {
+export function addQuoteProduct(
+  productId: string,
+  groupId: string,
+  meta?: QuoteItemMeta
+): void {
   const existing = state.items.find((item) => item.productId === productId);
   const items = existing
     ? state.items.map((item) =>
         item.productId === productId
-          ? { ...item, quantity: item.quantity + 1, addedAt: Date.now() }
+          ? {
+              ...item,
+              quantity: item.quantity + 1,
+              addedAt: Date.now(),
+              name: meta?.name ?? item.name,
+              categoryLabel: meta?.categoryLabel ?? item.categoryLabel,
+              color: meta?.color ?? item.color,
+            }
           : item
       )
-    : [...state.items, { productId, quantity: 1, groupId, addedAt: Date.now() }];
+    : [
+        ...state.items,
+        {
+          productId,
+          quantity: 1,
+          groupId,
+          addedAt: Date.now(),
+          name: meta?.name,
+          categoryLabel: meta?.categoryLabel,
+          color: meta?.color,
+        },
+      ];
 
   state = { items, lastGroupId: groupId };
   persist();
@@ -108,34 +144,56 @@ export function getQuoteStats(current: QuoteState = state) {
   const totalUnits = current.items.reduce((acc, item) => acc + item.quantity, 0);
   const liquidLevel = Math.min(totalUnits / FULL_VIAL_ITEMS, 1);
   const activeGroup = current.lastGroupId ? GROUP_BY_ID[current.lastGroupId] : null;
-  const liquidColor = activeGroup ? activeGroup.color : BRAND_COLORS.teal;
+  const lastAddedItem =
+    current.items.length > 0
+      ? current.items.reduce((latest, item) =>
+          item.addedAt >= latest.addedAt ? item : latest
+        )
+      : null;
+  const liquidColor =
+    activeGroup?.color ?? lastAddedItem?.color ?? BRAND_COLORS.teal;
   return {
     totalUnits,
     uniqueProducts: current.items.length,
     liquidLevel,
     liquidColor,
     activeGroup,
+    lastCategoryLabel: activeGroup?.name ?? lastAddedItem?.categoryLabel ?? null,
     isFull: totalUnits >= FULL_VIAL_ITEMS,
   };
 }
 
-export function buildWhatsAppQuoteUrl(current: QuoteState = state): string {
+export function buildWhatsAppQuoteUrl(
+  current: QuoteState = state,
+  requesterName?: string
+): string {
   const base = `https://wa.me/${SITE_STATS.whatsappNumber}`;
+  const cleanRequester = requesterName?.trim();
+  const greeting = cleanRequester
+    ? `Hola ProSalud, soy ${cleanRequester}.`
+    : "Hola ProSalud,";
+
   if (current.items.length === 0) {
     const msg = encodeURIComponent(
-      "Hola ProSalud, me gustaría solicitar una cotización de insumos y reactivos de laboratorio."
+      `${greeting} me gustaría solicitar una cotización de insumos y reactivos de laboratorio.`
     );
     return `${base}?text=${msg}`;
   }
 
   const lines = current.items.map((item, idx) => {
     const product = CATALOG_PRODUCTS.find((p) => p.id === item.productId);
-    const label = product ? `${product.name} (${product.sku} · ${product.presentation})` : item.productId;
+    const label = item.name
+      ? item.categoryLabel
+        ? `${item.name} (${item.categoryLabel})`
+        : item.name
+      : product
+        ? `${product.name} (${product.sku} · ${product.presentation})`
+        : item.productId;
     return `${idx + 1}. ${label} × ${item.quantity}`;
   });
 
   const text = [
-    "Hola ProSalud, quiero cotizar la siguiente lista de productos:",
+    `${greeting} quiero cotizar la siguiente lista de productos:`,
     "",
     ...lines,
     "",

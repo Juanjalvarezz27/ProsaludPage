@@ -11,20 +11,31 @@ import {
   Check,
   ClipboardList,
   Clock,
+  Dna,
+  Droplets,
   FlaskConical,
   MapPin,
   MessageCircle,
   Microscope,
+  Minus,
+  Package,
   Phone,
   Plus,
   Search,
+  Stethoscope,
   TestTube2,
   X,
 } from "lucide-react";
 import { BRAND_COLORS } from "@/data/catalog";
 import { setVialTarget } from "@/lib/vial-store";
-import { buildWhatsAppQuoteUrl, useQuoteStore } from "@/lib/quote-store";
-import type { HeroCatalogStats } from "@/lib/neon-stats";
+import {
+  addQuoteProduct,
+  buildWhatsAppQuoteUrl,
+  getQuoteStats,
+  updateQuoteQuantity,
+  useQuoteStore,
+} from "@/lib/quote-store";
+import type { HeroCatalogStats, NeonQuoteProduct } from "@/lib/neon-stats";
 
 const HERO_WHATSAPP_URL = `https://wa.me/584122230842?text=${encodeURIComponent(
   "Hola ProSalud, quisiera información sobre sus productos."
@@ -70,6 +81,23 @@ const FAQS: FaqItem[] = [
   },
 ];
 
+const EXPRESS_RESULTS_LIMIT = 8;
+const DIRECTORY_PREVIEW_LIMIT = 12;
+const GALLERY_SLIDES = [
+  { src: "/gallery/normalized/01-replacement.jpg", label: "Fibrinógeno" },
+  { src: "/gallery/normalized/02-replacement.jpg", label: "Coagulacion" },
+  { src: "/gallery/normalized/03-replacement.jpg", label: "Transaminasas" },
+  { src: "/gallery/normalized/04-replacement.jpg", label: "Citomegalovirus" },
+  { src: "/gallery/normalized/05-tiras.jpg", label: "Tiras reactivas" },
+  { src: "/gallery/normalized/06-replacement.jpg", label: "CKNAC" },
+  { src: "/gallery/normalized/07-replacement.jpg", label: "LH" },
+  { src: "/gallery/normalized/08-replacement.jpg", label: "CRP Latex" },
+  { src: "/gallery/normalized/09-replacement.jpg", label: "Trigliceridos" },
+  { src: "/gallery/normalized/10-replacement.jpg", label: "TGP / TGO" },
+  { src: "/gallery/normalized/11-replacement.jpg", label: "LH" },
+  { src: "/gallery/normalized/12-replacement.jpg", label: "Urea" },
+  { src: "/gallery/normalized/13-replacement.jpg", label: "Cloruro de Calcio" },
+] as const;
 interface FeaturedArea {
   id: string;
   title: string;
@@ -78,6 +106,227 @@ interface FeaturedArea {
   color: string;
   accentText: string;
   icon: typeof FlaskConical;
+}
+
+const QUOTE_AREA_FILTERS: Array<{
+  id: "all" | NeonQuoteProduct["areaId"];
+  label: string;
+}> = [
+  { id: "all", label: "Todos" },
+  { id: "reactivos", label: "Reactivos" },
+  { id: "elisa", label: "ELISA" },
+  { id: "rapidas", label: "Pruebas rápidas" },
+  { id: "equipos", label: "Equipos e insumos" },
+];
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function getCategoryIcon(categoryName: string) {
+  const name = normalizeSearch(categoryName);
+  if (name.includes("elisa") || name.includes("prueba")) return "test";
+  if (name.includes("hemato") || name.includes("coagul") || name.includes("banco")) return "dna";
+  if (name.includes("liquid") || name.includes("tira") || name.includes("uro")) return "droplets";
+  if (name.includes("equipo") || name.includes("instrument")) return "microscope";
+  if (name.includes("pipeta") || name.includes("vidrio")) return "flask";
+  if (name.includes("agar") || name.includes("micro")) return "package";
+  if (name.includes("vet") || name.includes("veter")) return "stethoscope";
+  return "activity";
+}
+
+function CategoryGlyph({ name, color }: { name: string; color: string }) {
+  const icon = getCategoryIcon(name);
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/80 shadow-[0_6px_16px_rgba(8,34,41,0.10)]"
+      style={{ backgroundColor: `${color}18`, color }}
+    >
+      {icon === "test" && <TestTube2 className="h-5 w-5" strokeWidth={2} />}
+      {icon === "dna" && <Dna className="h-5 w-5" strokeWidth={2} />}
+      {icon === "droplets" && <Droplets className="h-5 w-5" strokeWidth={2} />}
+      {icon === "microscope" && <Microscope className="h-5 w-5" strokeWidth={2} />}
+      {icon === "flask" && <FlaskConical className="h-5 w-5" strokeWidth={2} />}
+      {icon === "package" && <Package className="h-5 w-5" strokeWidth={2} />}
+      {icon === "stethoscope" && <Stethoscope className="h-5 w-5" strokeWidth={2} />}
+      {icon === "activity" && <Activity className="h-5 w-5" strokeWidth={2} />}
+    </span>
+  );
+}
+
+function FeaturedProducts() {
+  const railRef = useRef<HTMLDivElement>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const scrollCards = (direction: number) => {
+    const rail = railRef.current;
+    if (!rail) return;
+
+    const cards = Array.from(rail.querySelectorAll("a"));
+    if (cards.length === 0) return;
+
+    const railLeft = rail.scrollLeft;
+    const railViewportCenter = railLeft + rail.clientWidth / 2;
+    let closestIndex = 0;
+    let closestDistance = Number.POSITIVE_INFINITY;
+
+    cards.forEach((card, index) => {
+      const element = card as HTMLElement;
+      const cardCenter = element.offsetLeft + element.offsetWidth / 2;
+      const distance = Math.abs(cardCenter - railViewportCenter);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestIndex = index;
+      }
+    });
+
+    const nextIndex =
+      direction > 0
+        ? Math.min(cards.length - 1, closestIndex + 1)
+        : Math.max(0, closestIndex - 1);
+    const nextCard = cards[nextIndex] as HTMLElement;
+    rail.scrollTo({
+      left: nextIndex === cards.length - 1
+        ? rail.scrollWidth - rail.clientWidth
+        : nextCard.offsetLeft - rail.offsetLeft,
+      behavior: "smooth",
+    });
+  };
+
+  useEffect(() => {
+    if (isPaused) return;
+
+    const timer = window.setInterval(() => {
+      const rail = railRef.current;
+      if (!rail) return;
+
+      const maxScroll = rail.scrollWidth - rail.clientWidth;
+      if (rail.scrollLeft >= maxScroll - 8) {
+        rail.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        scrollCards(1);
+      }
+    }, 4200);
+
+    return () => window.clearInterval(timer);
+  }, [isPaused]);
+
+  const updateActiveIndex = () => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const cards = Array.from(rail.querySelectorAll("a"));
+    if (cards.length === 0) return;
+
+    const railCenter = rail.scrollLeft + rail.clientWidth / 2;
+    let closestIndex = 0;
+    let closestDistance = Number.POSITIVE_INFINITY;
+
+    cards.forEach((card, index) => {
+      const element = card as HTMLElement;
+      const cardCenter = element.offsetLeft + element.offsetWidth / 2;
+      const distance = Math.abs(cardCenter - railCenter);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestIndex = index;
+      }
+    });
+
+    setActiveIndex(closestIndex);
+  };
+
+  const goToIndex = (index: number) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const cards = Array.from(rail.querySelectorAll("a"));
+    const target = cards[index] as HTMLElement | undefined;
+    if (!target) return;
+
+    rail.scrollTo({
+      left: index === cards.length - 1
+        ? rail.scrollWidth - rail.clientWidth
+        : target.offsetLeft - rail.offsetLeft,
+      behavior: "smooth",
+    });
+    setActiveIndex(index);
+  };
+
+  return (
+    <section aria-label="Productos destacados" className="mt-10">
+      <div className="mb-5 flex items-end justify-between gap-4">
+        <div className="relative pl-5">
+          <span
+            aria-hidden="true"
+            className="absolute bottom-1 left-0 top-1 w-[3px] rounded-full bg-gradient-to-b from-[#35A7B4] to-[#85AF3D]"
+          />
+          <p className="text-[10.5px] font-extrabold uppercase tracking-[0.22em] text-[#0d7c8c]">
+            Selección ProSalud
+          </p>
+          <h3 className="mt-1.5 text-[28px] font-extrabold leading-none tracking-[-0.035em] text-[#082229] sm:text-[32px]">
+            Productos{" "}
+            <span className="bg-gradient-to-r from-[#0284c7] via-[#0d9488] to-[#65a30d] bg-clip-text text-transparent">
+              destacados
+            </span>
+          </h3>
+        </div>
+      </div>
+      <div
+        ref={railRef}
+        onScroll={updateActiveIndex}
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onTouchStart={() => setIsPaused(true)}
+        onTouchEnd={() => setIsPaused(false)}
+        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0 md:gap-4"
+      >
+        {GALLERY_SLIDES.map((slide) => (
+          <Link
+            key={slide.src}
+            href="/catalogo"
+            className="group w-[82vw] shrink-0 snap-start overflow-hidden rounded-2xl border border-[#082229]/[0.08] bg-white shadow-[0_10px_24px_rgba(8,34,41,0.06)] sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)]"
+          >
+            <div className="relative aspect-[4/5] overflow-hidden bg-[#eef5f3]">
+              <Image
+                src={slide.src}
+                alt={slide.label}
+                fill
+                sizes="(max-width: 640px) 76vw, (max-width: 1024px) 30vw, 21vw"
+                className="object-cover transition duration-500 group-hover:scale-[1.018]"
+              />
+            </div>
+            <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-3.5">
+              <p className="line-clamp-2 text-[13.5px] font-extrabold leading-snug text-[#082229]">
+                {slide.label}
+              </p>
+              <span className="shrink-0 text-xs font-bold text-[#0d7c8c] transition-transform group-hover:translate-x-0.5">
+                Consultar →
+              </span>
+            </div>
+          </Link>
+        ))}
+      </div>
+      <div className="mt-4 flex items-center justify-center gap-1.5" aria-label="Seleccionar producto destacado">
+        {GALLERY_SLIDES.map((slide, index) => (
+          <button
+            key={slide.src}
+            type="button"
+            onClick={() => goToIndex(index)}
+            aria-label={`Mostrar ${slide.label}`}
+            aria-current={index === activeIndex ? "true" : undefined}
+            className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
+              index === activeIndex
+                ? "w-8 bg-[#85AF3D]"
+                : "w-1.5 bg-[#082229]/20 hover:w-3 hover:bg-[#0d7c8c]/55"
+            }`}
+          />
+        ))}
+      </div>
+    </section>
+  );
 }
 
 // Redondea hacia abajo a cifras limpias tipo +300, +150, +750 sin inflar datos reales
@@ -106,7 +355,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
   const heroRef = useRef<HTMLElement | null>(null);
   const aboutRef = useRef<HTMLElement | null>(null);
   const groupsRef = useRef<HTMLElement | null>(null);
-  const placeholderRef = useRef<HTMLElement | null>(null);
+  const quoteSectionRef = useRef<HTMLElement | null>(null);
   const contactRef = useRef<HTMLElement | null>(null);
   const contactVialSlotRef = useRef<HTMLDivElement | null>(null);
 
@@ -174,6 +423,63 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
 
   const [activeAreaId, setActiveAreaId] = useState<string>("reactivos");
   const [activeFaqIndex, setActiveFaqIndex] = useState<number>(0);
+  const [quoteQuery, setQuoteQuery] = useState<string>("");
+  const [quoteArea, setQuoteArea] = useState<"all" | NeonQuoteProduct["areaId"]>("all");
+  const quoteStats = getQuoteStats(quote);
+  const quoteStatsRef = useRef(quoteStats);
+  useEffect(() => {
+    quoteStatsRef.current = quoteStats;
+  }, [quoteStats]);
+
+  const directoryCategories = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; color: string }>();
+    for (const p of heroStats.quoteProducts) {
+      if (quoteArea !== "all" && p.areaId !== quoteArea) continue;
+      const existing = map.get(p.categoryName);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(p.categoryName, { name: p.categoryName, count: 1, color: p.color });
+      }
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"))
+      .slice(0, DIRECTORY_PREVIEW_LIMIT);
+  }, [heroStats.quoteProducts, quoteArea]);
+
+  const quantityByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of quote.items) {
+      map.set(item.productId, item.quantity);
+    }
+    return map;
+  }, [quote.items]);
+
+  const expressSearchResults = useMemo(() => {
+    const term = normalizeSearch(quoteQuery.trim());
+    if (!term) return [];
+    return heroStats.quoteProducts.filter((p) => {
+      if (quoteArea !== "all" && p.areaId !== quoteArea) return false;
+      return (
+        normalizeSearch(p.name).includes(term) ||
+        normalizeSearch(p.categoryName).includes(term)
+      );
+    });
+  }, [heroStats.quoteProducts, quoteArea, quoteQuery]);
+
+  const areaCounts = useMemo(() => {
+    const counts: Record<"all" | NeonQuoteProduct["areaId"], number> = {
+      all: heroStats.quoteProducts.length,
+      reactivos: 0,
+      elisa: 0,
+      rapidas: 0,
+      equipos: 0,
+    };
+    for (const p of heroStats.quoteProducts) {
+      counts[p.areaId] += 1;
+    }
+    return counts;
+  }, [heroStats.quoteProducts]);
 
   useEffect(() => {
     featuredAreasRef.current = featuredAreas;
@@ -209,7 +515,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         { id: "hero", el: heroRef.current },
         { id: "about", el: aboutRef.current },
         { id: "groups", el: groupsRef.current },
-        { id: "placeholder", el: placeholderRef.current },
+        { id: "quote", el: quoteSectionRef.current },
         { id: "contact", el: contactRef.current },
       ];
 
@@ -285,6 +591,18 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         return;
       }
 
+      const qRect = quoteSectionRef.current?.getBoundingClientRect();
+      const vw = window.innerWidth || 1;
+      const contactSlot = isDesktop ? contactVialSlotRef.current?.getBoundingClientRect() : null;
+      const contactSlotX =
+        contactSlot && contactSlot.width > 0
+          ? ((contactSlot.left + contactSlot.width / 2) / vw) * 2 - 1
+          : -0.05;
+      const contactSlotY =
+        contactSlot && contactSlot.height > 0
+          ? -(((contactSlot.top + contactSlot.height / 2) / vh) * 2 - 1)
+          : 0;
+
       if (currentId === "groups") {
         const p = clamp01(sectionProgress(groupsRef.current));
         const areasList = featuredAreasRef.current;
@@ -298,87 +616,96 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
 
         setActiveAreaId((prev) => (prev === selected.id ? prev : selected.id));
 
-        // Vial en carril izquierdo limpio (240px) sincronizado al color del área señalada
+        // Zambullida progresiva: el vial se inclina y baja para meterse detrás del borde superior de #cotizador
+        const quoteTop = qRect?.top ?? vh * 2;
+        const rawDive = clamp01((vh * 0.96 - quoteTop) / (vh * 0.56));
+        const dive = rawDive * rawDive;
+        const topEdgeScreenY = -((quoteTop / vh) * 2 - 1);
+        const targetDiveY = Math.max(-0.78, Math.min(0.04, topEdgeScreenY - 0.14));
+
         setVialTarget({
           mode: "home",
           visible: true,
-          screenX: isDesktop ? -0.68 : 0.66,
-          screenY: isDesktop ? 0.04 : 0.52,
-          scale: isDesktop ? 0.72 : 0.36,
-          rotX: 0.08,
-          rotY: 0.08 + p * 1.1,
-          rotZ: 0,
-          spinSpeed: 0.65,
+          screenX: isDesktop ? lerp(-0.68, -0.28, dive) : 0.66,
+          screenY: isDesktop ? lerp(0.04, targetDiveY, dive) : 0.52,
+          scale: isDesktop ? lerp(0.72, 0.52, dive) : 0.36,
+          rotX: lerp(0.08, 0.42, dive),
+          rotY: 0.08 + p * 1.1 + dive * 0.95,
+          rotZ: lerp(0, -0.24, dive),
+          spinSpeed: lerp(0.65, 0.1, dive),
           explode: 0,
-          agitate: 1,
+          agitate: 1 - dive,
           showcase: 0,
           heroPose: 0,
           capOpen: 0,
           liquidLevel: 0.92,
           liquidColor: selected.color,
-          glow: 0.24,
+          glow: lerp(0.24, 0.06, dive),
           waveStrength: 0.95,
         });
         return;
       }
 
-      if (currentId === "placeholder") {
-        const pMid = clamp01(sectionProgress(placeholderRef.current));
+      // Al asomar el borde inferior de #cotizador (< 82% vh), iniciar ya la salida fluida desde debajo hacia #contacto
+      const quoteBottom = qRect?.bottom ?? -vh;
+      const isEmergingToContact =
+        currentId === "contact" || (currentId === "quote" && quoteBottom < vh * 0.82);
+
+      if (currentId === "quote" && !isEmergingToContact) {
+        // Vial oculto detrás de #cotizador (z-20), posicionado tras su borde inferior y preparado para salir
+        const stagedPxY = qRect ? qRect.bottom - Math.min(130, qRect.height * 0.25) : vh * 0.5;
+        const stagedScreenY = Math.max(-0.55, Math.min(0.55, -((stagedPxY / vh) * 2 - 1)));
+        const qs = quoteStatsRef.current;
+
         setVialTarget({
           mode: "home",
           visible: true,
-          screenX: isDesktop ? 0.52 : 0.62,
-          screenY: isDesktop ? 0.0 : 0.46,
-          scale: isDesktop ? 0.86 : 0.36,
-          rotX: 0.06,
-          rotY: 0.1 + pMid * 0.6,
-          rotZ: -0.02,
-          spinSpeed: 0.34,
+          screenX: isDesktop ? contactSlotX : 0.7,
+          screenY: isDesktop ? stagedScreenY : 0.54,
+          scale: isDesktop ? 0.48 : 0.3,
+          rotX: -0.26,
+          rotY: -1.15,
+          rotZ: 0.14,
+          spinSpeed: 0,
           explode: 0,
           agitate: 0,
-          showcase: 1,
-          heroPose: 0,
+          showcase: 0,
+          heroPose: 1,
           capOpen: 0,
-          liquidLevel: 0.94,
-          liquidColor: "#073A46",
-          glow: 0.04,
-          waveStrength: 0.68,
+          liquidLevel: qs.totalUnits > 0 ? lerp(0.35, 1.0, qs.liquidLevel) : 0.96,
+          liquidColor: qs.totalUnits > 0 ? qs.liquidColor : BRAND_COLORS.teal,
+          glow: 0.06,
+          waveStrength: 0.9,
         });
         return;
       }
 
-      // Sección 5 (#contacto): vial en el centro cerrando el arco narrativo igual que el Hero
-      const pContact = clamp01(sectionProgress(contactRef.current));
-      const slotRect = isDesktop ? contactVialSlotRef.current?.getBoundingClientRect() : null;
-      const vw = window.innerWidth || 1;
-      const slotScreenX =
-        slotRect && slotRect.width > 0
-          ? ((slotRect.left + slotRect.width / 2) / vw) * 2 - 1
-          : -0.05;
-      const slotScreenY =
-        slotRect && slotRect.height > 0
-          ? -(((slotRect.top + slotRect.height / 2) / vh) * 2 - 1)
-          : 0;
+      // Salida coreografiada desde debajo del borde de #cotizador hacia el centro de #contacto
+      const rawEmerge = clamp01((vh * 0.82 - quoteBottom) / (vh * 0.58));
+      const emerge = 1 - Math.pow(1 - rawEmerge, 3);
+      const bottomEdgeScreenY = -((quoteBottom / vh) * 2 - 1);
+      const startEmergeY = Math.max(-0.4, Math.min(0.7, bottomEdgeScreenY + 0.16));
+      const qs = quoteStatsRef.current;
 
       setVialTarget({
         mode: "home",
         visible: true,
-        screenX: isDesktop ? slotScreenX : 0.7,
-        screenY: isDesktop ? slotScreenY : 0.54,
-        scale: isDesktop ? 0.68 : 0.32,
-        rotX: 0.05,
-        rotY: (pContact - 0.5) * 0.2,
-        rotZ: 0,
+        screenX: isDesktop ? contactSlotX : 0.7,
+        screenY: isDesktop ? lerp(startEmergeY, contactSlotY, emerge) : 0.54,
+        scale: isDesktop ? lerp(0.48, 0.68, emerge) : 0.32,
+        rotX: lerp(-0.26, 0.05, emerge),
+        rotY: lerp(-1.15, 0, emerge),
+        rotZ: lerp(0.14, 0, emerge),
         spinSpeed: 0,
         explode: 0,
         agitate: 0,
         showcase: 0,
         heroPose: 1,
         capOpen: 0,
-        liquidLevel: 0.96,
-        liquidColor: BRAND_COLORS.teal,
-        glow: 0.22,
-        waveStrength: 0.66,
+        liquidLevel: qs.totalUnits > 0 ? lerp(0.35, 1.0, qs.liquidLevel) : 0.96,
+        liquidColor: qs.totalUnits > 0 ? qs.liquidColor : BRAND_COLORS.teal,
+        glow: lerp(0.06, 0.24, emerge),
+        waveStrength: lerp(0.95, 0.66, emerge),
       });
     };
 
@@ -837,20 +1164,289 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         </div>
       </section>
 
-      {/* 4. SECCIÓN INTERMEDIA RESERVADA (vacía por ahora) — Fondo pastel alternando con Sección 3 oscura */}
+      {/* 4. COTIZADOR EXPRESS + DIRECTORIO DE CATÁLOGO — Capa z-20 opaca sobre el vial (z-10) */}
       <section
-        id="seccion-intermedia"
-        ref={placeholderRef}
-        aria-label="Sección reservada"
-        className="relative overflow-hidden"
+        id="cotizador"
+        ref={quoteSectionRef}
+        className="relative z-20 overflow-hidden bg-gradient-to-br from-[#D4E7E8] via-[#D2E6DC] to-[#D4E6C6] shadow-[0_-18px_42px_rgba(6,22,28,0.22),0_18px_42px_rgba(6,22,28,0.26)]"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#D4E7E8] via-[#D2E6DC] to-[#D4E6C6]"
-        >
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_58%_54%_at_84%_18%,rgba(26,107,120,0.26),transparent_68%),radial-gradient(ellipse_62%_56%_at_14%_82%,rgba(133,175,61,0.34),transparent_66%),radial-gradient(ellipse_52%_48%_at_72%_84%,rgba(133,175,61,0.24),transparent_68%)]" />
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_58%_54%_at_84%_18%,rgba(26,107,120,0.26),transparent_68%),radial-gradient(ellipse_62%_56%_at_14%_82%,rgba(133,175,61,0.34),transparent_66%),radial-gradient(ellipse_52%_48%_at_72%_84%,rgba(133,175,61,0.24),transparent_68%)]"
+        />
+
+        <div className="relative mx-auto max-w-[1380px] px-4 py-12 sm:px-6 lg:px-8 lg:py-14">
+          {/* Encabezado limpio + acceso directo al catálogo completo dedicado */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="inline-flex items-center gap-3 text-xs font-bold uppercase tracking-[0.2em] text-[#0b4f5c] sm:text-[13px]">
+                <span
+                  className="h-[3px] w-8 rounded-full bg-gradient-to-r from-[#2EAAB8] to-[#85B239]"
+                  aria-hidden="true"
+                />
+                Cotizador rápido
+              </p>
+
+              <h2 className="mt-2 text-3xl font-extrabold leading-[1.06] tracking-[-0.028em] text-[#082229] sm:text-4xl">
+                Busca puntual o explora por{" "}
+                <span className="bg-gradient-to-r from-[#0284c7] via-[#0d9488] to-[#65a30d] bg-clip-text text-transparent">
+                  categoría y marca.
+                </span>
+              </h2>
+            </div>
+
+            <Link
+              href="/catalogo"
+              className="group inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full bg-[#082229] px-5 py-2.5 text-xs font-bold text-white shadow-[0_10px_24px_rgba(8,34,41,0.18)] transition hover:bg-[#0d7c8c] sm:self-auto sm:text-sm"
+            >
+              <span>Abrir catálogo completo ({formatPlusCount(heroStats.totalProducts)})</span>
+              <ArrowRight
+                className="h-4 w-4 text-[#a3e635] transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
+
+          {/* Consola Express: Buscador directo + vista previa de categorías/marcas */}
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:items-start">
+            {/* Buscador instantáneo + directorio limpio de categorías/marcas */}
+            <div className="rounded-3xl border border-white/90 bg-white/78 p-4 shadow-[0_20px_50px_rgba(8,34,41,0.08)] backdrop-blur-xl sm:p-6">
+              {/* Buscador instantáneo protagonista */}
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-[#0d7c8c]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={quoteQuery}
+                  onChange={(e) => setQuoteQuery(e.target.value)}
+                  placeholder="Escribe lo que buscas (ej. Glucosa, ELISA, Wiener Lab, Agar, Pipeta)..."
+                  aria-label="Buscador rápido de productos"
+                  className="h-13 w-full rounded-2xl border border-[#082229]/12 bg-white pl-12 pr-11 text-sm font-medium text-[#082229] placeholder:text-[#163840]/45 shadow-[0_4px_16px_rgba(8,34,41,0.05)] outline-none transition focus:border-[#0d7c8c] focus:ring-2 focus:ring-[#35A7B4]/20"
+                />
+                {quoteQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setQuoteQuery("")}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-3 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[#163840]/55 transition hover:bg-[#082229]/8 hover:text-[#082229]"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {/* Pestañas rápidas por línea clínica */}
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {QUOTE_AREA_FILTERS.map((f) => {
+                    const active = quoteArea === f.id;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setQuoteArea(f.id)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition ${
+                          active
+                            ? "bg-[#082229] text-white shadow-2xs"
+                            : "border border-[#082229]/10 bg-white/85 text-[#163840]/80 hover:border-[#0d7c8c]/35 hover:bg-white hover:text-[#082229]"
+                        }`}
+                      >
+                        <span>{f.label}</span>
+                        <span
+                          className={`text-[11px] tabular-nums ${
+                            active ? "text-cyan-200/85" : "text-[#163840]/45"
+                          }`}
+                        >
+                          {areaCounts[f.id]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(quoteQuery || quoteArea !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuoteQuery("");
+                      setQuoteArea("all");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#0d7c8c] transition hover:text-[#082229]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Limpiar
+                  </button>
+                )}
+              </div>
+
+              {/* Vista condicional: Resultados instantáneos al escribir vs. Directorio de categorías */}
+              {quoteQuery.trim().length > 0 ? (
+                <div className="mt-5">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#163840]/60">
+                      Coincidencias rápidas ({expressSearchResults.length})
+                    </p>
+                    {expressSearchResults.length > EXPRESS_RESULTS_LIMIT && (
+                      <Link
+                        href={`/catalogo?q=${encodeURIComponent(quoteQuery.trim())}${
+                          quoteArea !== "all" ? `&area=${quoteArea}` : ""
+                        }`}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#0d7c8c] transition hover:text-[#082229]"
+                      >
+                        Ver los {expressSearchResults.length} en el catálogo
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+
+                  {expressSearchResults.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#082229]/15 bg-white/60 px-6 py-12 text-center">
+                      <Search className="h-7 w-7 text-[#0d7c8c]/55" aria-hidden="true" />
+                      <p className="mt-3 text-base font-bold text-[#082229]">
+                        Sin coincidencias para &ldquo;{quoteQuery.trim()}&rdquo;
+                      </p>
+                      <p className="mt-1 text-sm text-[#163840]/70">
+                        Prueba con otra palabra o revisa el catálogo completo por marca.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {expressSearchResults.slice(0, EXPRESS_RESULTS_LIMIT).map((product) => {
+                        const qty = quantityByProduct.get(product.id) ?? 0;
+                        return (
+                          <div
+                            key={product.id}
+                            className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 transition ${
+                              qty > 0
+                                ? "border-[#0d7c8c]/50 bg-[#EEF8F9] shadow-[0_4px_14px_rgba(13,124,140,0.09)]"
+                                : "border-[#082229]/[0.08] bg-white/95 hover:border-[#0d7c8c]/35 hover:bg-white"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p
+                                title={product.name}
+                                className="line-clamp-2 text-[13.5px] font-bold leading-snug text-[#082229]"
+                              >
+                                {product.name}
+                              </p>
+                              <span className="mt-1 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-[#163840]/65">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: product.color }}
+                                />
+                                <span className="truncate">{product.categoryName}</span>
+                              </span>
+                            </div>
+
+                            <div className="shrink-0">
+                              {qty === 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    addQuoteProduct(product.id, product.areaId, {
+                                      name: product.name,
+                                      categoryLabel: product.categoryName,
+                                      color: product.color,
+                                    })
+                                  }
+                                  className="inline-flex h-8.5 cursor-pointer items-center gap-1 rounded-full border border-[#082229]/12 bg-[#F4FAFA] px-3 text-xs font-bold text-[#082229] transition hover:border-[#082229] hover:bg-[#082229] hover:text-white"
+                                >
+                                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Agregar
+                                </button>
+                              ) : (
+                                <div className="inline-flex items-center gap-1 rounded-full border border-[#0d7c8c]/35 bg-white p-0.5 shadow-2xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateQuoteQuantity(product.id, -1)}
+                                    aria-label={`Restar ${product.name}`}
+                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#F4FAFA] text-[#082229] transition hover:bg-red-50 hover:text-red-600"
+                                  >
+                                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                  <span className="min-w-6 text-center text-[13px] font-extrabold tabular-nums text-[#082229]">
+                                    {qty}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      addQuoteProduct(product.id, product.areaId, {
+                                        name: product.name,
+                                        categoryLabel: product.categoryName,
+                                        color: product.color,
+                                      })
+                                    }
+                                    aria-label={`Sumar ${product.name}`}
+                                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#082229] text-white transition hover:bg-[#0d7c8c]"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#163840]/60">
+                      Explora directamente por marca o línea
+                    </p>
+                    <Link
+                      href={quoteArea === "all" ? "/catalogo" : `/catalogo?area=${quoteArea}`}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0d7c8c] transition hover:text-[#082229]"
+                    >
+                      Ver todas las categorías
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+
+                  {/* Directorio limpio de marcas y categorías que abren /catalogo ya filtrado */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {directoryCategories.map((cat) => (
+                      <Link
+                        key={cat.name}
+                        href={`/catalogo?categoria=${encodeURIComponent(cat.name)}`}
+                        className="group relative flex min-h-[82px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#082229]/[0.08] bg-white/95 px-4 py-3.5 transition-[border-color,background-color] duration-200 hover:border-[#0d7c8c]/35 hover:bg-[#F7FCFC]"
+                      >
+                        <div className="min-w-0 pl-1">
+                          <div className="flex items-center gap-2.5">
+                            <CategoryGlyph name={cat.name} color={cat.color} />
+                            <div className="min-w-0">
+                              <p className="truncate text-[14px] font-extrabold text-[#082229] transition-colors group-hover:text-[#0d7c8c]">
+                                {cat.name}
+                              </p>
+                              <p className="mt-1 text-[11.5px] font-semibold text-[#163840]/55 tabular-nums">
+                                {cat.count} productos
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#082229]/[0.08] bg-white text-[#163840]/45 transition-[color,background-color,border-color,transform] duration-200 group-hover:border-[#0d7c8c]/25 group-hover:bg-[#E8F5F6] group-hover:text-[#0d7c8c] group-hover:translate-x-1">
+                          <ArrowRight
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+          </div>
+
+          <FeaturedProducts />
         </div>
-        <div className="relative z-20 mx-auto min-h-[60svh] max-w-7xl px-6 py-16 sm:px-8 lg:px-10" />
       </section>
 
       {/* 5. CONTACTO Y PREGUNTAS FRECUENTES — Layout 2 columnas original con el vial integrado junto al titular */}

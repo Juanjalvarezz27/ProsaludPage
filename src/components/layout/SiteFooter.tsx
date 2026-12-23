@@ -22,8 +22,9 @@ const FOOTER_LINKS = [
   { label: "Inicio", href: "/#inicio" },
   { label: "Quiénes somos", href: "/#quienes-somos" },
   { label: "Productos y marcas", href: "/#grupos" },
+  { label: "Cotizador rápido", href: "/#cotizador" },
+  { label: "Catálogo completo", href: "/catalogo" },
   { label: "Preguntas frecuentes", href: "/#contacto" },
-  { label: "Catálogo", href: "/catalogo" },
 ] as const;
 
 export function SiteFooter() {

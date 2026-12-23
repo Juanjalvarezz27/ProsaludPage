@@ -16,12 +16,28 @@ export interface NeonBrandSummary {
   catalogHref: string;
 }
 
+export interface NeonQuoteProduct {
+  id: string;
+  name: string;
+  categoryName: string;
+  areaId: "reactivos" | "elisa" | "rapidas" | "equipos";
+  color: string;
+}
+
 export interface HeroCatalogStats {
   totalProducts: number;
   totalProductTypes: number;
   totalBrands: number;
   productTypes: NeonProductType[];
   brands: NeonBrandSummary[];
+  quoteProducts: NeonQuoteProduct[];
+}
+
+interface ProductDbRow {
+  id: string;
+  description: string;
+  cat_name: string;
+  cat_norm: string;
 }
 
 interface CategoryCountRow {
@@ -223,7 +239,44 @@ function deriveCatalogBreakdown(rows: CategoryCountRow[]): {
   return { productTypes, brands };
 }
 
-// Consulta server-side cacheada con totales, tipos reales y marcas reales desde Neon
+function classifyProductArea(normalizedCategory: string): {
+  areaId: NeonQuoteProduct["areaId"];
+  color: string;
+} {
+  if (
+    normalizedCategory === "prueba metodo elisa" ||
+    normalizedCategory === "prueba especiales elisa"
+  ) {
+    return { areaId: "elisa", color: "#0D7C6B" };
+  }
+  if (
+    normalizedCategory.startsWith("prueba rapida") ||
+    normalizedCategory.startsWith("prueba veterinaria")
+  ) {
+    return { areaId: "rapidas", color: "#5F8E24" };
+  }
+  if (
+    normalizedCategory === "liquidos" ||
+    normalizedCategory === "instrumental de laboratorio" ||
+    normalizedCategory === "equipos" ||
+    normalizedCategory === "descartable" ||
+    normalizedCategory === "pipetas" ||
+    normalizedCategory === "agares" ||
+    normalizedCategory === "tiras de orina"
+  ) {
+    return { areaId: "equipos", color: "#125E75" };
+  }
+  return { areaId: "reactivos", color: "#0E6C7A" };
+}
+
+function formatCategoryBadge(normalizedCategory: string, rawName: string): string {
+  const pure = PURE_TYPE_META[normalizedCategory];
+  if (pure) return pure.label;
+  if (normalizedCategory) return formatBrandLabel(normalizedCategory);
+  return rawName;
+}
+
+// Consulta server-side cacheada con totales, tipos, marcas y catálogo real desde Neon
 export async function getHeroCatalogStats(): Promise<HeroCatalogStats> {
   "use cache";
   cacheLife("minutes");
@@ -235,7 +288,7 @@ export async function getHeroCatalogStats(): Promise<HeroCatalogStats> {
 
   const sql = neon(databaseUrl);
 
-  const [productRows, categoryRows] = await Promise.all([
+  const [productRows, categoryRows, catalogRows] = await Promise.all([
     sql`SELECT COUNT(*)::int AS active_products FROM "Product" WHERE "isActive" = true`,
     sql`
       SELECT c.name, c."normalizedName", COUNT(p.id)::int AS prod_count
@@ -244,6 +297,13 @@ export async function getHeroCatalogStats(): Promise<HeroCatalogStats> {
       WHERE c."isActive" = true
       GROUP BY c.id, c.name, c."normalizedName"
       ORDER BY prod_count DESC, c.name ASC
+    `,
+    sql`
+      SELECT p.id, p.description, c.name AS cat_name, c."normalizedName" AS cat_norm
+      FROM "Product" p
+      LEFT JOIN "Category" c ON p."categoryId" = c.id
+      WHERE p."isActive" = true
+      ORDER BY p.description ASC
     `,
   ]);
 
@@ -254,6 +314,19 @@ export async function getHeroCatalogStats(): Promise<HeroCatalogStats> {
     prod_count: Number(row.prod_count ?? 0),
   }));
 
+  const quoteProducts: NeonQuoteProduct[] = (catalogRows as ProductDbRow[]).map((row) => {
+    const normalized = String(row.cat_norm ?? "").trim().toLowerCase();
+    const rawCat = String(row.cat_name ?? "");
+    const { areaId, color } = classifyProductArea(normalized);
+    return {
+      id: String(row.id),
+      name: String(row.description ?? "").trim(),
+      categoryName: formatCategoryBadge(normalized, rawCat),
+      areaId,
+      color,
+    };
+  });
+
   const { productTypes, brands } = deriveCatalogBreakdown(typedRows);
 
   return {
@@ -262,5 +335,6 @@ export async function getHeroCatalogStats(): Promise<HeroCatalogStats> {
     totalBrands: brands.length,
     productTypes,
     brands,
+    quoteProducts,
   };
 }

@@ -18,7 +18,16 @@ const NAV_SECTIONS = [
   { id: "inicio", label: "Inicio", mobileLabel: "Inicio" },
   { id: "quienes-somos", label: "Nosotros", mobileLabel: "Quiénes somos" },
   { id: "grupos", label: "Productos", mobileLabel: "Productos y marcas" },
+  { id: "cotizador", label: "Cotizador", mobileLabel: "Cotizador rápido" },
   { id: "contacto", label: "Contacto", mobileLabel: "Contacto y dudas" },
+] as const;
+
+const TRACKED_SECTION_IDS = [
+  "inicio",
+  "quienes-somos",
+  "grupos",
+  "cotizador",
+  "contacto",
 ] as const;
 
 export function SiteHeader() {
@@ -33,8 +42,6 @@ export function SiteHeader() {
 
   const lastScrollYRef = useRef(0);
   const menuLockedRef = useRef(false);
-
-  const isCatalog = pathname.startsWith("/catalogo");
 
   useEffect(() => {
     menuLockedRef.current = mobileMenuOpen || drawerOpen;
@@ -79,12 +86,12 @@ export function SiteHeader() {
 
       const focusY = window.innerHeight * 0.36;
       let current = "inicio";
-      for (const item of NAV_SECTIONS) {
-        const el = document.getElementById(item.id);
+      for (const id of TRACKED_SECTION_IDS) {
+        const el = document.getElementById(id);
         if (!el) continue;
         const rect = el.getBoundingClientRect();
         if (rect.top <= focusY && rect.bottom >= focusY) {
-          current = item.id;
+          current = id;
           break;
         }
       }
@@ -162,7 +169,7 @@ export function SiteHeader() {
               className="hidden items-center gap-0.5 rounded-full bg-teal-950/[0.045] p-1 ring-1 ring-teal-950/[0.05] lg:flex"
             >
               {NAV_SECTIONS.map((item) => {
-                const isActive = !isCatalog && activeSection === item.id;
+                const isActive = activeSection === item.id;
                 return (
                   <Link
                     key={item.id}
@@ -181,7 +188,7 @@ export function SiteHeader() {
               <Link
                 href="/catalogo"
                 className={`ml-0.5 rounded-full px-4 py-1.5 text-[13px] font-semibold transition-all duration-200 ${
-                  isCatalog
+                  pathname === "/catalogo"
                     ? "bg-[#35A7B4] text-white shadow-sm shadow-teal-900/20"
                     : "bg-[#35A7B4]/12 text-[#1A6B78] hover:bg-[#35A7B4] hover:text-white"
                 }`}
@@ -237,7 +244,7 @@ export function SiteHeader() {
             <div className="mt-2.5 overflow-hidden rounded-3xl border border-white/80 bg-white/86 p-3 shadow-[0_20px_48px_rgba(15,36,41,0.16)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden">
               <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
                 {NAV_SECTIONS.map((item) => {
-                  const isActive = !isCatalog && activeSection === item.id;
+                  const isActive = activeSection === item.id;
                   return (
                     <Link
                       key={item.id}
@@ -260,7 +267,7 @@ export function SiteHeader() {
                     onClick={() => setMobileMenuOpen(false)}
                     className="rounded-2xl bg-[#35A7B4] px-4 py-2.5 text-center text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A8D98]"
                   >
-                    Abrir catálogo
+                    Catálogo completo
                   </Link>
                   <a
                     href={buildWhatsAppQuoteUrl(quote)}
