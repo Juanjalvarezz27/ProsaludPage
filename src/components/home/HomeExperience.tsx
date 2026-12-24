@@ -1694,7 +1694,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                       key={area.id}
                       onMouseEnter={() => handleAreaFocus(area.id)}
                       onClick={() => handleAreaFocus(area.id, true)}
-                      className={`group relative overflow-hidden rounded-3xl border p-5 backdrop-blur-md transition-all duration-300 lg:p-6 ${
+                      className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl border p-5 backdrop-blur-md transition-all duration-300 lg:p-6 ${
                         isSelected
                           ? "border-white/25 bg-[#08222C]/86 shadow-[0_18px_40px_rgba(0,0,0,0.28)] lg:bg-white/[0.09]"
                           : "border-white/12 bg-[#061820]/80 hover:border-white/25 hover:bg-[#08222C]/86 lg:border-white/10 lg:bg-white/[0.04] lg:hover:bg-white/[0.08]"
@@ -1707,28 +1707,44 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
                         style={{ backgroundColor: area.color }}
                       />
 
-                      <div className="relative flex items-start justify-between gap-4">
-                        <div
-                          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.07]"
-                          style={{ color: area.color }}
-                        >
-                          <Icon className="h-5 w-5" aria-hidden="true" />
+                      <div>
+                        <div className="relative flex items-start justify-between gap-4">
+                          <div
+                            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/12 bg-white/[0.07]"
+                            style={{ color: area.color }}
+                          >
+                            <Icon className="h-5 w-5" aria-hidden="true" />
+                          </div>
+
+                          <span
+                            className={`text-3xl font-extrabold tabular-nums tracking-tight ${area.accentText}`}
+                          >
+                            {area.countLabel}
+                          </span>
                         </div>
 
-                        <span
-                          className={`text-3xl font-extrabold tabular-nums tracking-tight ${area.accentText}`}
-                        >
-                          {area.countLabel}
-                        </span>
+                        <div className="relative mt-5">
+                          <h3 className="text-lg font-bold tracking-tight text-white">
+                            {area.title}
+                          </h3>
+                          <p className="mt-1.5 text-[13.5px] leading-relaxed text-teal-100/72">
+                            {area.subtitle}
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="relative mt-5">
-                        <h3 className="text-lg font-bold tracking-tight text-white">
-                          {area.title}
-                        </h3>
-                        <p className="mt-1.5 text-[13.5px] leading-relaxed text-teal-100/72">
-                          {area.subtitle}
-                        </p>
+                      <div className="relative mt-4">
+                        <Link
+                          href={`/catalogo?area=${area.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="group/cta inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 text-xs font-bold text-white transition hover:border-[#85AF3D] hover:bg-[#85AF3D] active:scale-[0.98]"
+                        >
+                          <span>Ver en catálogo</span>
+                          <ArrowRight
+                            className="h-3.5 w-3.5 text-[#a3e635] transition-transform duration-200 group-hover/cta:translate-x-0.5 group-hover/cta:text-white"
+                            aria-hidden="true"
+                          />
+                        </Link>
                       </div>
                     </div>
                   );

@@ -212,10 +212,10 @@ export function SiteHeader() {
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-teal-950/10 bg-white/75 px-3 text-xs font-semibold text-slate-800 shadow-2xs backdrop-blur-md transition hover:border-[#35A7B4]/50 hover:bg-white hover:text-[#1A6B78] sm:h-10 sm:px-3.5 sm:text-[13px]"
-                aria-label="Abrir lista de cotización"
+                aria-label="Abrir mi pedido"
               >
                 <ClipboardList className="h-4 w-4 text-[#35A7B4]" />
-                <span className="hidden sm:inline">Mi lista</span>
+                <span className="hidden sm:inline">Mi pedido</span>
                 <span
                   className="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold text-white transition-colors"
                   style={{

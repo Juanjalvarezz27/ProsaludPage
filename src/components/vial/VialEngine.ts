@@ -136,6 +136,9 @@ export class VialEngine {
   private pointerTargetY = 0;
   private pointerX = 0;
   private pointerY = 0;
+  private lastWidth = 0;
+  private lastHeight = 0;
+  private lastAppliedOpacity = -1;
 
   private currentColor = new THREE.Color("#35A7B4");
   private targetColor = new THREE.Color("#35A7B4");
@@ -210,6 +213,8 @@ export class VialEngine {
     canvas.style.width = "100%";
     canvas.style.height = "100%";
     canvas.style.display = "block";
+    canvas.style.transform = "translate3d(0, 0, 0)";
+    canvas.style.backfaceVisibility = "hidden";
     canvas.setAttribute("aria-hidden", "true");
     canvas.addEventListener("webglcontextlost", this.handleContextLost, false);
     canvas.addEventListener("webglcontextrestored", this.handleContextRestored, false);
@@ -516,12 +521,21 @@ export class VialEngine {
     if (!this.renderer || this.disposed) return;
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
+    if (width === this.lastWidth && height === this.lastHeight) return;
+    this.lastWidth = width;
+    this.lastHeight = height;
+
     const isMobile = window.innerWidth < 768;
     const maxDpr = isMobile ? 1.25 : 1.5;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+
+    // Re-renderizar en el mismo tick tras setSize para evitar 1 frame en blanco al redimensionar la barra móvil
+    if (this.parts && getVialTarget().visible) {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private startLoop(): void {
@@ -586,22 +600,19 @@ export class VialEngine {
     const isCatalog = target.mode === "catalog";
     const isMobileSlot = !isCatalog && target.mobileSlotHeightPx > 0;
 
-    // En móvil atenúa suavemente (nunca desaparece) con leve desenfoque solo al cruzar texto entre espacios
+    // En móvil atenúa suavemente solo con opacidad GPU (sin CSS filter:blur que causa parpadeo en WebGL móvil)
+    const desiredOpacity = isMobileSlot ? THREE.MathUtils.clamp(target.opacity, 0.3, 1) : 1;
     if (isMobileSlot) {
-      const targetOpacity = THREE.MathUtils.clamp(target.opacity, 0.28, 1);
-      s.opacity += (targetOpacity - s.opacity) * modeLerp;
-      if (this.renderer) {
-        const op = THREE.MathUtils.clamp(s.opacity, 0.28, 1);
-        const blurPx = (1 - op) * 3.2;
-        this.renderer.domElement.style.opacity = op.toFixed(3);
-        this.renderer.domElement.style.filter =
-          blurPx > 0.15 ? `blur(${blurPx.toFixed(2)}px)` : "";
-      }
+      s.opacity += (desiredOpacity - s.opacity) * modeLerp;
     } else {
       s.opacity = 1;
-      if (this.renderer) {
-        this.renderer.domElement.style.opacity = "1";
-        this.renderer.domElement.style.filter = "";
+    }
+
+    if (this.renderer) {
+      const op = isMobileSlot ? THREE.MathUtils.clamp(s.opacity, 0.3, 1) : 1;
+      if (Math.abs(op - this.lastAppliedOpacity) > 0.002) {
+        this.lastAppliedOpacity = op;
+        this.renderer.domElement.style.opacity = op.toFixed(3);
       }
     }
 

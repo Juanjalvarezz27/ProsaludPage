@@ -1153,7 +1153,7 @@ export function CatalogWorkspace({ stats }: CatalogWorkspaceProps) {
                 : "border border-white/15 bg-white/10 text-white"
             }`}
           >
-            Ver lista
+            Ver pedido
           </span>
         </button>
       </div>
