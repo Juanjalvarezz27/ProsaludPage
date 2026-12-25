@@ -41,20 +41,13 @@ export const metadata: Metadata = {
     siteName: "ProSalud Servicios Integrales",
     title: "ProSalud Servicios Integrales | Todo para tu laboratorio clínico",
     description:
-      "Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable en Valera, Trujillo. Arma tu lista y cotiza por WhatsApp.",
-    images: [
-      {
-        url: "/vial-fallback.png",
-        alt: "ProSalud Servicios Integrales — Insumos y reactivos clínicos",
-      },
-    ],
+      "Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable en Valera, Trujillo. Arma tu pedido y cotiza por WhatsApp.",
   },
   twitter: {
     card: "summary_large_image",
     title: "ProSalud Servicios Integrales | Todo para tu laboratorio clínico",
     description:
       "Reactivos, pruebas rápidas y ELISA, equipos e insumos clínicos en Valera, Trujillo.",
-    images: ["/vial-fallback.png"],
   },
 };
 
