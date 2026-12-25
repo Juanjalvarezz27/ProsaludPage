@@ -19,6 +19,7 @@ const geistMono = Geist_Mono({
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ??
+  process.env.URL ??
   (process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : process.env.VERCEL_URL
@@ -27,6 +28,9 @@ const SITE_URL =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  verification: {
+    google: "gK4FXSiJXD-yPihIRwJ774Ju0a91mdNZKNL480BO6Oo",
+  },
   title: "ProSalud Servicios Integrales | Todo para tu laboratorio clínico",
   description:
     "Reactivos, pruebas rápidas y ELISA, equipos, instrumental y material descartable en Valera, Trujillo. Arma tu lista y pide tu cotización por WhatsApp.",
