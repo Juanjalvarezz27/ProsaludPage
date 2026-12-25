@@ -19,6 +19,18 @@ html {
   scroll-padding-top: 6rem;
 }
 
+/* Alto fijo al viewport grande en móvil para evitar reasignar WebGL al ocultar la barra URL */
+.vial-stage-viewport {
+  height: 100vh;
+  height: 100lvh;
+}
+
+@media (min-width: 1024px) {
+  .vial-stage-viewport {
+    height: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

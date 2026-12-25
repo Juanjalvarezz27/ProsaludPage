@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Phone,
 } from "lucide-react";
+import { ShareButton } from "@/components/ui/ShareButton";
 
 const WHATSAPP_URL = `https://wa.me/584122230842?text=${encodeURIComponent(
   "Hola ProSalud, quisiera información sobre sus productos."
@@ -106,6 +107,8 @@ export function SiteFooter() {
                 </svg>
                 @prosalud.vzla
               </a>
+
+              <ShareButton variant="footer" />
             </div>
           </div>
 

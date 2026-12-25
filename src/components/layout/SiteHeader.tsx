@@ -13,6 +13,7 @@ import {
   useQuoteStore,
 } from "@/lib/quote-store";
 import { QuoteDrawer } from "@/components/layout/QuoteDrawer";
+import { ShareButton } from "@/components/ui/ShareButton";
 
 const NAV_SECTIONS = [
   { id: "inicio", label: "Inicio", mobileLabel: "Inicio" },
@@ -42,6 +43,7 @@ export function SiteHeader() {
 
   const lastScrollYRef = useRef(0);
   const menuLockedRef = useRef(false);
+  const sectionBoundsRef = useRef<Array<{ id: string; top: number; bottom: number }>>([]);
 
   useEffect(() => {
     menuLockedRef.current = mobileMenuOpen || drawerOpen;
@@ -51,10 +53,28 @@ export function SiteHeader() {
     hydrateQuoteStore();
   }, []);
 
-  // Detectar scroll para compactar, ocultar al bajar, mostrar al subir y marcar la sección visible
+  // Detectar scroll usando offsets cacheados para evitar reflows por frame
   useEffect(() => {
     let rafId: number | null = null;
+    let resizeRafId: number | null = null;
     lastScrollYRef.current = window.scrollY;
+
+    const measureSections = () => {
+      if (pathname !== "/") {
+        sectionBoundsRef.current = [];
+        return;
+      }
+      const sy = window.scrollY;
+      const bounds: Array<{ id: string; top: number; bottom: number }> = [];
+      for (const id of TRACKED_SECTION_IDS) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const top = rect.top + sy;
+        bounds.push({ id, top, bottom: top + rect.height });
+      }
+      sectionBoundsRef.current = bounds;
+    };
 
     const updateScrollState = () => {
       rafId = null;
@@ -84,14 +104,15 @@ export function SiteHeader() {
         return;
       }
 
-      const focusY = window.innerHeight * 0.36;
+      if (sectionBoundsRef.current.length === 0) {
+        measureSections();
+      }
+
+      const docFocusY = y + window.innerHeight * 0.36;
       let current = "inicio";
-      for (const id of TRACKED_SECTION_IDS) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= focusY && rect.bottom >= focusY) {
-          current = id;
+      for (const sec of sectionBoundsRef.current) {
+        if (sec.top <= docFocusY && sec.bottom >= docFocusY) {
+          current = sec.id;
           break;
         }
       }
@@ -103,11 +124,34 @@ export function SiteHeader() {
       rafId = window.requestAnimationFrame(updateScrollState);
     };
 
+    const onResize = () => {
+      if (resizeRafId !== null) return;
+      resizeRafId = window.requestAnimationFrame(() => {
+        resizeRafId = null;
+        measureSections();
+        updateScrollState();
+      });
+    };
+
+    measureSections();
     updateScrollState();
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" && document.body
+        ? new ResizeObserver(onResize)
+        : null;
+    if (resizeObserver && document.body) {
+      resizeObserver.observe(document.body);
+    }
+
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (resizeRafId !== null) window.cancelAnimationFrame(resizeRafId);
+      resizeObserver?.disconnect();
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
     };
   }, [pathname]);
 
@@ -208,6 +252,8 @@ export function SiteHeader() {
 
             {/* Acciones derechas */}
             <div className="flex items-center gap-1.5 sm:gap-2">
+              <ShareButton variant="header" />
+
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}

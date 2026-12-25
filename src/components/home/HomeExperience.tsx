@@ -414,6 +414,120 @@ function lerpHexColor(from: string, to: string, t: number): string {
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
 
+// Interpolación Hermite cúbica monótona (Fritsch-Carlson, C1 sin overshoot)
+function evaluateMonotoneHermite(
+  xs: number[],
+  ys: number[],
+  x: number,
+  startSlopeScale = 0.35,
+  forcedEndSlope: number | null = null
+): number {
+  const n = xs.length;
+  if (n === 0) return 0;
+  if (n === 1 || x <= xs[0]) return ys[0];
+  if (x >= xs[n - 1]) return ys[n - 1];
+
+  const h = new Array<number>(n - 1);
+  const delta = new Array<number>(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    h[i] = Math.max(1, xs[i + 1] - xs[i]);
+    delta[i] = (ys[i + 1] - ys[i]) / h[i];
+  }
+
+  const m = new Array<number>(n);
+  m[0] = delta[0] * startSlopeScale;
+  for (let i = 1; i < n - 1; i++) {
+    if (delta[i - 1] === 0 || delta[i] === 0 || (delta[i - 1] > 0) !== (delta[i] > 0)) {
+      m[i] = 0;
+    } else {
+      const w1 = 2 * h[i] + h[i - 1];
+      const w2 = h[i] + 2 * h[i - 1];
+      m[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i]);
+    }
+  }
+  m[n - 1] = forcedEndSlope !== null ? forcedEndSlope : 0;
+
+  let seg = 0;
+  for (let i = 0; i < n - 1; i++) {
+    if (x >= xs[i] && x <= xs[i + 1]) {
+      seg = i;
+      break;
+    }
+  }
+
+  const d = delta[seg];
+  if (d === 0) return ys[seg];
+
+  let m0 = m[seg];
+  let m1 = m[seg + 1];
+  if (m0 / d < 0) m0 = 0;
+  if (m1 / d < 0) m1 = 0;
+  const a = m0 / d;
+  const b = m1 / d;
+  const hypot = Math.hypot(a, b);
+  if (hypot > 3) {
+    const tau = 3 / hypot;
+    m0 = tau * a * d;
+    m1 = tau * b * d;
+  }
+
+  const u = (x - xs[seg]) / h[seg];
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (
+    (2 * u3 - 3 * u2 + 1) * ys[seg] +
+    (u3 - 2 * u2 + u) * h[seg] * m0 +
+    (-2 * u3 + 3 * u2) * ys[seg + 1] +
+    (u3 - u2) * h[seg] * m1
+  );
+}
+
+function interpolatePoseKeyframes(
+  keyframes: VialPoseKeyframe[],
+  sy: number,
+  postContactScreenY: number,
+  contactScreenYSlope: number
+) {
+  const xs = keyframes.map((k) => k.y);
+  const lastIdx = keyframes.length - 1;
+  const rgbList = keyframes.map((k) => parseHexRgb(k.liquidColor));
+  const r = Math.round(
+    Math.max(0, Math.min(255, evaluateMonotoneHermite(xs, rgbList.map((c) => c[0]), sy)))
+  );
+  const g = Math.round(
+    Math.max(0, Math.min(255, evaluateMonotoneHermite(xs, rgbList.map((c) => c[1]), sy)))
+  );
+  const b = Math.round(
+    Math.max(0, Math.min(255, evaluateMonotoneHermite(xs, rgbList.map((c) => c[2]), sy)))
+  );
+
+  return {
+    screenX: evaluateMonotoneHermite(xs, keyframes.map((k) => k.screenX), sy),
+    screenY:
+      sy >= keyframes[lastIdx].y
+        ? postContactScreenY
+        : evaluateMonotoneHermite(
+            xs,
+            keyframes.map((k) => k.screenY),
+            sy,
+            0.35,
+            contactScreenYSlope
+          ),
+    scale: evaluateMonotoneHermite(xs, keyframes.map((k) => k.scale), sy),
+    rotX: evaluateMonotoneHermite(xs, keyframes.map((k) => k.rotX), sy),
+    rotY: evaluateMonotoneHermite(xs, keyframes.map((k) => k.rotY), sy),
+    rotZ: evaluateMonotoneHermite(xs, keyframes.map((k) => k.rotZ), sy),
+    spinSpeed: evaluateMonotoneHermite(xs, keyframes.map((k) => k.spinSpeed), sy),
+    agitate: evaluateMonotoneHermite(xs, keyframes.map((k) => k.agitate), sy),
+    showcase: evaluateMonotoneHermite(xs, keyframes.map((k) => k.showcase), sy),
+    heroPose: evaluateMonotoneHermite(xs, keyframes.map((k) => k.heroPose), sy),
+    liquidLevel: evaluateMonotoneHermite(xs, keyframes.map((k) => k.liquidLevel), sy),
+    liquidColor: `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`,
+    glow: evaluateMonotoneHermite(xs, keyframes.map((k) => k.glow), sy),
+    waveStrength: evaluateMonotoneHermite(xs, keyframes.map((k) => k.waveStrength), sy),
+  };
+}
+
 interface VialPoseKeyframe {
   y: number;
   screenX: number;
@@ -647,6 +761,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
     interface ScrollMetrics {
       vw: number;
       vh: number;
+      visualVh: number;
       isDesktop: boolean;
       yHero: number;
       yAbout: number;
@@ -680,6 +795,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
     const metrics: ScrollMetrics = {
       vw: 1280,
       vh: 900,
+      visualVh: 900,
       isDesktop: true,
       yHero: 0,
       yAbout: 900,
@@ -702,11 +818,18 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       },
     };
 
+    let lastFloatBtnMode: -2 | -1 | 0 | 1 = -2;
+
     const measure = () => {
       const sy = window.scrollY;
-      const vh = window.innerHeight || 1;
+      const visualVh = window.innerHeight || 1;
       const vw = window.innerWidth || 1;
       const isDesktop = vw >= 1024;
+      const stageEl = document.getElementById("vial-stage-root");
+      const vh =
+        (!isDesktop && stageEl && stageEl.clientHeight > 0
+          ? stageEl.clientHeight
+          : visualVh) || 1;
 
       const docRect = (el: HTMLElement | null, fallbackTop: number, fallbackH: number) => {
         if (!el) return { top: fallbackTop, height: fallbackH, bottom: fallbackTop + fallbackH };
@@ -768,6 +891,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
 
       metrics.vw = vw;
       metrics.vh = vh;
+      metrics.visualVh = visualVh;
       metrics.isDesktop = isDesktop;
       metrics.yHero = yHero;
       metrics.yAbout = yAbout;
@@ -794,6 +918,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       const sy = Math.max(0, window.scrollY);
       const {
         vh,
+        visualVh,
         isDesktop,
         yHero,
         yAbout,
@@ -811,30 +936,37 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         mobileSpaces,
       } = metrics;
 
-      // Control directo del botón flotante Catálogo en móvil (oculto en Hero y Footer sin setState)
+      // Control directo del botón flotante Catálogo en móvil (solo muta DOM si cambia de estado)
       const floatBtn = floatingCatalogBtnRef.current;
       if (floatBtn) {
         if (isDesktop) {
-          floatBtn.style.opacity = "";
-          floatBtn.style.pointerEvents = "";
-          floatBtn.style.transform = "";
-          floatBtn.removeAttribute("aria-hidden");
-          floatBtn.removeAttribute("tabindex");
-        } else {
-          const pastHero = sy >= Math.max(120, heroBottom - vh * 0.42);
-          const beforeFooter = sy + vh <= footerTop + 16;
-          const showFloat = pastHero && beforeFooter;
-          floatBtn.style.opacity = showFloat ? "1" : "0";
-          floatBtn.style.pointerEvents = showFloat ? "auto" : "none";
-          floatBtn.style.transform = showFloat
-            ? "translate3d(0, 0, 0) scale(1)"
-            : "translate3d(0, 12px, 0) scale(0.88)";
-          if (showFloat) {
+          if (lastFloatBtnMode !== -1) {
+            lastFloatBtnMode = -1;
+            floatBtn.style.opacity = "";
+            floatBtn.style.pointerEvents = "";
+            floatBtn.style.transform = "";
             floatBtn.removeAttribute("aria-hidden");
             floatBtn.removeAttribute("tabindex");
-          } else {
-            floatBtn.setAttribute("aria-hidden", "true");
-            floatBtn.setAttribute("tabindex", "-1");
+          }
+        } else {
+          const pastHero = sy >= Math.max(120, heroBottom - visualVh * 0.42);
+          const beforeFooter = sy + visualVh <= footerTop + 16;
+          const nextFloatMode: 0 | 1 = pastHero && beforeFooter ? 1 : 0;
+          if (nextFloatMode !== lastFloatBtnMode) {
+            lastFloatBtnMode = nextFloatMode;
+            const showFloat = nextFloatMode === 1;
+            floatBtn.style.opacity = showFloat ? "1" : "0";
+            floatBtn.style.pointerEvents = showFloat ? "auto" : "none";
+            floatBtn.style.transform = showFloat
+              ? "translate3d(0, 0, 0) scale(1)"
+              : "translate3d(0, 12px, 0) scale(0.88)";
+            if (showFloat) {
+              floatBtn.removeAttribute("aria-hidden");
+              floatBtn.removeAttribute("tabindex");
+            } else {
+              floatBtn.setAttribute("aria-hidden", "true");
+              floatBtn.setAttribute("tabindex", "-1");
+            }
           }
         }
       }
@@ -880,6 +1012,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         const heroScreenY = Math.max(-0.6, Math.min(0.6, -((spHero.docY / vh) * 2 - 1)));
         const aboutScreenY = -(aboutTargetFrac * 2 - 1) - 0.02;
         const groupsScreenY = -(groupsTargetFrac * 2 - 1);
+        const contactRestY = -(((spContact.docY - mContactY) / vh) * 2 - 1);
         const liveContactY = -(((spContact.docY - sy) / vh) * 2 - 1);
         const slotRefHeight = Math.max(200, spHero.height || 230);
         const slotRefWidth = Math.max(180, spHero.width || 220);
@@ -961,7 +1094,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           {
             y: mBehindQuoteY,
             screenX: spContact.screenX,
-            screenY: 0,
+            screenY: -0.34,
             scale: 0.7,
             rotX: 0,
             rotY: 0.15,
@@ -978,7 +1111,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           {
             y: mEmergeStartY,
             screenX: spContact.screenX,
-            screenY: 0.36,
+            screenY: -0.22,
             scale: 0.76,
             rotX: -0.14,
             rotY: 0,
@@ -995,7 +1128,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           {
             y: mContactY,
             screenX: spContact.screenX,
-            screenY: liveContactY,
+            screenY: contactRestY,
             scale: 0.95,
             rotX: 0.05,
             rotY: 0,
@@ -1011,30 +1144,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
           },
         ];
 
-        let ma = mobileKeyframes[0];
-        let mb = mobileKeyframes[0];
-        let mt = 0;
-
-        if (sy <= mobileKeyframes[0].y) {
-          ma = mobileKeyframes[0];
-          mb = mobileKeyframes[0];
-          mt = 0;
-        } else if (sy >= mobileKeyframes[mobileKeyframes.length - 1].y) {
-          ma = mobileKeyframes[mobileKeyframes.length - 1];
-          mb = mobileKeyframes[mobileKeyframes.length - 1];
-          mt = 1;
-        } else {
-          for (let i = 0; i < mobileKeyframes.length - 1; i++) {
-            const cur = mobileKeyframes[i];
-            const next = mobileKeyframes[i + 1];
-            if (sy >= cur.y && sy <= next.y) {
-              ma = cur;
-              mb = next;
-              mt = smoothstep((sy - cur.y) / Math.max(1, next.y - cur.y));
-              break;
-            }
-          }
-        }
+        const mPose = interpolatePoseKeyframes(mobileKeyframes, sy, liveContactY, 2 / vh);
 
         // Mantener 100% nítido dentro de los 4 espacios y atenuar suavemente (~0.32) al cruzar texto suelto
         const heroPresence = 1 - smoothstep((sy - 40) / Math.max(120, vh * 0.24));
@@ -1049,22 +1159,22 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         setVialTarget({
           mode: "home",
           visible: true,
-          screenX: lerp(ma.screenX, mb.screenX, mt),
-          screenY: lerp(ma.screenY, mb.screenY, mt),
-          scale: lerp(ma.scale, mb.scale, mt),
-          rotX: lerp(ma.rotX, mb.rotX, mt),
-          rotY: lerp(ma.rotY, mb.rotY, mt),
-          rotZ: lerp(ma.rotZ, mb.rotZ, mt),
-          spinSpeed: lerp(ma.spinSpeed, mb.spinSpeed, mt),
+          screenX: mPose.screenX,
+          screenY: mPose.screenY,
+          scale: mPose.scale,
+          rotX: mPose.rotX,
+          rotY: mPose.rotY,
+          rotZ: mPose.rotZ,
+          spinSpeed: mPose.spinSpeed,
           explode: 0,
-          agitate: lerp(ma.agitate, mb.agitate, mt),
-          showcase: lerp(ma.showcase, mb.showcase, mt),
-          heroPose: lerp(ma.heroPose, mb.heroPose, mt),
+          agitate: mPose.agitate,
+          showcase: mPose.showcase,
+          heroPose: mPose.heroPose,
           capOpen: 0,
-          liquidLevel: lerp(ma.liquidLevel, mb.liquidLevel, mt),
-          liquidColor: lerpHexColor(ma.liquidColor, mb.liquidColor, mt),
-          glow: lerp(ma.glow, mb.glow, mt),
-          waveStrength: lerp(ma.waveStrength, mb.waveStrength, mt),
+          liquidLevel: mPose.liquidLevel,
+          liquidColor: mPose.liquidColor,
+          glow: mPose.glow,
+          waveStrength: mPose.waveStrength,
           opacity: mobileTransitOpacity,
           mobileSlotHeightPx: slotRefHeight,
           mobileSlotWidthPx: slotRefWidth,
@@ -1074,6 +1184,10 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       }
 
       // Posición Y en pantalla del hueco de #contacto calculada sin reflow
+      const contactRestSlotY = Math.max(
+        -0.78,
+        Math.min(0.78, -(((contactSlotDocY - yContact) / vh) * 2 - 1))
+      );
       const liveContactSlotY = Math.max(
         -0.78,
         Math.min(0.78, -(((contactSlotDocY - sy) / vh) * 2 - 1))
@@ -1151,7 +1265,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         {
           y: yBehindQuote,
           screenX: contactSlotX,
-          screenY: 0.0,
+          screenY: -0.34,
           scale: 0.5,
           rotX: 0,
           rotY: 0.15,
@@ -1168,7 +1282,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         {
           y: yEmergeStart,
           screenX: contactSlotX,
-          screenY: 0.34,
+          screenY: -0.22,
           scale: 0.52,
           rotX: -0.14,
           rotY: 0,
@@ -1185,7 +1299,7 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         {
           y: yContact,
           screenX: contactSlotX,
-          screenY: liveContactSlotY,
+          screenY: contactRestSlotY,
           scale: 0.68,
           rotX: 0.05,
           rotY: 0,
@@ -1201,50 +1315,33 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
         },
       ];
 
-      let a = keyframes[0];
-      let b = keyframes[0];
-      let t = 0;
-
-      if (sy <= keyframes[0].y) {
-        a = keyframes[0];
-        b = keyframes[0];
-        t = 0;
-      } else if (sy >= keyframes[keyframes.length - 1].y) {
-        a = keyframes[keyframes.length - 1];
-        b = keyframes[keyframes.length - 1];
-        t = 1;
-      } else {
-        for (let i = 0; i < keyframes.length - 1; i++) {
-          const cur = keyframes[i];
-          const next = keyframes[i + 1];
-          if (sy >= cur.y && sy <= next.y) {
-            a = cur;
-            b = next;
-            t = smoothstep((sy - cur.y) / Math.max(1, next.y - cur.y));
-            break;
-          }
-        }
-      }
+      const desktopContactSlope = Math.abs(contactRestSlotY) < 0.77 ? 2 / vh : 0;
+      const dPose = interpolatePoseKeyframes(
+        keyframes,
+        sy,
+        liveContactSlotY,
+        desktopContactSlope
+      );
 
       setVialTarget({
         mode: "home",
         visible: true,
-        screenX: lerp(a.screenX, b.screenX, t),
-        screenY: lerp(a.screenY, b.screenY, t),
-        scale: lerp(a.scale, b.scale, t),
-        rotX: lerp(a.rotX, b.rotX, t),
-        rotY: lerp(a.rotY, b.rotY, t),
-        rotZ: lerp(a.rotZ, b.rotZ, t),
-        spinSpeed: lerp(a.spinSpeed, b.spinSpeed, t),
+        screenX: dPose.screenX,
+        screenY: dPose.screenY,
+        scale: dPose.scale,
+        rotX: dPose.rotX,
+        rotY: dPose.rotY,
+        rotZ: dPose.rotZ,
+        spinSpeed: dPose.spinSpeed,
         explode: 0,
-        agitate: lerp(a.agitate, b.agitate, t),
-        showcase: lerp(a.showcase, b.showcase, t),
-        heroPose: lerp(a.heroPose, b.heroPose, t),
+        agitate: dPose.agitate,
+        showcase: dPose.showcase,
+        heroPose: dPose.heroPose,
         capOpen: 0,
-        liquidLevel: lerp(a.liquidLevel, b.liquidLevel, t),
-        liquidColor: lerpHexColor(a.liquidColor, b.liquidColor, t),
-        glow: lerp(a.glow, b.glow, t),
-        waveStrength: lerp(a.waveStrength, b.waveStrength, t),
+        liquidLevel: dPose.liquidLevel,
+        liquidColor: dPose.liquidColor,
+        glow: dPose.glow,
+        waveStrength: dPose.waveStrength,
         opacity: 1,
         mobileSlotHeightPx: 0,
         mobileSlotWidthPx: 0,
@@ -1261,6 +1358,25 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
       });
     };
 
+    // Ignorar micro-cambios de barra URL móvil para no ejecutar measure() en pleno scroll
+    const handleWindowResize = () => {
+      const nextVw = window.innerWidth || 1;
+      const nextIsDesktop = nextVw >= 1024;
+      const nextVisualVh = window.innerHeight || 1;
+      const stageEl = document.getElementById("vial-stage-root");
+      const nextVh =
+        (!nextIsDesktop && stageEl && stageEl.clientHeight > 0
+          ? stageEl.clientHeight
+          : nextVisualVh) || 1;
+
+      metrics.visualVh = nextVisualVh;
+      if (nextVw === metrics.vw && Math.abs(nextVh - metrics.vh) < 2) {
+        evaluate();
+        return;
+      }
+      handleResize();
+    };
+
     measure();
     evaluate();
 
@@ -1274,12 +1390,12 @@ export function HomeExperience({ heroStats }: HomeExperienceProps) {
 
     // Lectura síncrona sin reflows para que VialEngine reciba el scrollY exacto en el mismo frame
     window.addEventListener("scroll", evaluate, { passive: true });
-    window.addEventListener("resize", handleResize, { passive: true });
+    window.addEventListener("resize", handleWindowResize, { passive: true });
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
       window.removeEventListener("scroll", evaluate);
-      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("resize", handleWindowResize);
     };
   }, []);
 

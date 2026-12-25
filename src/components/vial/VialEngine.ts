@@ -60,8 +60,71 @@ interface SmoothedState {
   capOpen: number;
   liquidLevel: number;
   glow: number;
+  waveStrength: number;
   entrance: number;
   opacity: number;
+}
+
+interface SpringVelocities {
+  screenX: number;
+  screenY: number;
+  scale: number;
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+  spinSpeed: number;
+  spinVel: number;
+  explode: number;
+  agitate: number;
+  showcase: number;
+  heroPose: number;
+  capOpen: number;
+  liquidLevel: number;
+  glow: number;
+  waveStrength: number;
+  opacity: number;
+  colorR: number;
+  colorG: number;
+  colorB: number;
+}
+
+// Integración analítica exacta de un resorte críticamente amortiguado (zeta = 1, sin rebote)
+function stepSpring(
+  current: number,
+  velocity: number,
+  target: number,
+  omega: number,
+  dt: number
+): [number, number] {
+  const exp = Math.exp(-omega * dt);
+  const delta = current - target;
+  const temp = (velocity + omega * delta) * dt;
+  return [target + (delta + temp) * exp, (velocity - omega * temp) * exp];
+}
+
+function createZeroVelocities(): SpringVelocities {
+  return {
+    screenX: 0,
+    screenY: 0,
+    scale: 0,
+    rotX: 0,
+    rotY: 0,
+    rotZ: 0,
+    spinSpeed: 0,
+    spinVel: 0,
+    explode: 0,
+    agitate: 0,
+    showcase: 0,
+    heroPose: 0,
+    capOpen: 0,
+    liquidLevel: 0,
+    glow: 0,
+    waveStrength: 0,
+    opacity: 0,
+    colorR: 0,
+    colorG: 0,
+    colorB: 0,
+  };
 }
 
 function captureRest(obj: THREE.Object3D | null): RestTransform | null {
@@ -143,6 +206,10 @@ export class VialEngine {
   private currentColor = new THREE.Color("#35A7B4");
   private targetColor = new THREE.Color("#35A7B4");
   private smoothed: SmoothedState;
+  private velocities: SpringVelocities = createZeroVelocities();
+  private lockedFrontAngle = 0;
+  private wasAligningFront = false;
+  private wasVisible = false;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -171,9 +238,11 @@ export class VialEngine {
       capOpen: initial.capOpen,
       liquidLevel: initial.liquidLevel,
       glow: initial.glow,
+      waveStrength: initial.waveStrength,
       entrance: 0,
       opacity: initial.opacity,
     };
+    this.wasVisible = initial.visible;
 
     this.accentLight = new THREE.PointLight("#35A7B4", 0, 12, 1.6);
     this.accentLight.position.set(0.8, 0.4, 2.8);
@@ -550,6 +619,7 @@ export class VialEngine {
       const dt = Math.min((now - this.lastTime) / 1000, 0.05);
       this.lastTime = now;
       if (!getVialTarget().visible) {
+        this.wasVisible = false;
         if (this.parts && (this.parts.root.visible || this.parts.contactShadow.visible)) {
           this.parts.root.visible = false;
           this.parts.contactShadow.visible = false;
@@ -565,14 +635,44 @@ export class VialEngine {
 
   private update(dt: number, elapsed: number): void {
     if (!this.parts) return;
+    const safeDt = Math.max(0.001, dt);
     const target = getVialTarget();
     const s = this.smoothed;
+
+    const isCatalog = target.mode === "catalog";
+    const isMobileSlot = !isCatalog && target.mobileSlotHeightPx > 0;
+    const desiredOpacity = isMobileSlot ? THREE.MathUtils.clamp(target.opacity, 0.3, 1) : 1;
+
+    // Sincronizar sin inercia residual al reaparecer tras volver desde /catalogo
+    if (!this.wasVisible && target.visible) {
+      this.wasVisible = true;
+      s.screenX = target.screenX;
+      s.screenY = target.screenY;
+      s.scale = target.scale;
+      s.rotX = target.rotX;
+      s.rotY = target.rotY;
+      s.rotZ = target.rotZ;
+      s.spinSpeed = target.spinSpeed;
+      s.explode = target.explode;
+      s.agitate = target.agitate;
+      s.showcase = target.showcase;
+      s.heroPose = target.heroPose;
+      s.capOpen = target.capOpen;
+      s.liquidLevel = target.liquidLevel;
+      s.glow = target.glow;
+      s.waveStrength = target.waveStrength;
+      s.opacity = desiredOpacity;
+      this.currentColor.set(target.liquidColor);
+      this.velocities = createZeroVelocities();
+    }
+
+    const vel = this.velocities;
 
     // Detectar pulso de confirmación al agregar producto en catálogo (sin rebotes en secciones de Home)
     const currentNonce = getVialPulseNonce();
     if (currentNonce !== this.lastPulseNonce) {
       this.lastPulseNonce = currentNonce;
-      if (!this.reducedMotion && target.mode === "catalog") {
+      if (!this.reducedMotion && isCatalog) {
         this.pulseVelocity = 2.6;
       }
     }
@@ -580,32 +680,118 @@ export class VialEngine {
     // Resorte amortiguado para el pulso
     if (Math.abs(this.pulseAmount) > 0.0005 || Math.abs(this.pulseVelocity) > 0.0005) {
       const springForce = -75 * this.pulseAmount - 11 * this.pulseVelocity;
-      this.pulseVelocity += springForce * dt;
-      this.pulseAmount += this.pulseVelocity * dt;
+      this.pulseVelocity += springForce * safeDt;
+      this.pulseAmount += this.pulseVelocity * safeDt;
     } else {
       this.pulseAmount = 0;
       this.pulseVelocity = 0;
     }
 
-    const posLerp = this.reducedMotion ? 1 : 1 - Math.exp(-12.5 * dt);
-    const scaleLerp = this.reducedMotion ? 1 : 1 - Math.exp(-11.0 * dt);
-    const rotLerp = this.reducedMotion ? 1 : 1 - Math.exp(-10.0 * dt);
-    const modeLerp = this.reducedMotion ? 1 : 1 - Math.exp(-9.0 * dt);
-    const colorLerp = this.reducedMotion ? 1 : 1 - Math.exp(-7.0 * dt);
-    const pointerLerp = this.reducedMotion ? 1 : 1 - Math.exp(-4.0 * dt);
+    const pointerLerp = this.reducedMotion ? 1 : 1 - Math.exp(-5.0 * safeDt);
 
-    s.entrance = this.reducedMotion ? 1 : Math.min(1, s.entrance + dt * 1.35);
+    s.entrance = this.reducedMotion ? 1 : Math.min(1, s.entrance + safeDt * 1.35);
     const easedEntrance = 1 - Math.pow(1 - s.entrance, 3);
 
-    const isCatalog = target.mode === "catalog";
-    const isMobileSlot = !isCatalog && target.mobileSlotHeightPx > 0;
+    const targetPtrX = this.reducedMotion || isCatalog || isMobileSlot ? 0 : this.pointerTargetX;
+    const targetPtrY = this.reducedMotion || isCatalog || isMobileSlot ? 0 : this.pointerTargetY;
+    this.pointerX += (targetPtrX - this.pointerX) * pointerLerp;
+    this.pointerY += (targetPtrY - this.pointerY) * pointerLerp;
 
-    // En móvil atenúa suavemente solo con opacidad GPU (sin CSS filter:blur que causa parpadeo en WebGL móvil)
-    const desiredOpacity = isMobileSlot ? THREE.MathUtils.clamp(target.opacity, 0.3, 1) : 1;
-    if (isMobileSlot) {
-      s.opacity += (desiredOpacity - s.opacity) * modeLerp;
+    this.targetColor.set(target.liquidColor);
+
+    if (this.reducedMotion) {
+      s.screenX = target.screenX;
+      s.screenY = target.screenY;
+      s.scale = target.scale;
+      s.rotX = target.rotX;
+      s.rotY = target.rotY;
+      s.rotZ = target.rotZ;
+      s.spinSpeed = target.spinSpeed;
+      s.explode = target.explode;
+      s.agitate = target.agitate;
+      s.showcase = target.showcase;
+      s.heroPose = target.heroPose;
+      s.capOpen = target.capOpen;
+      s.liquidLevel = target.liquidLevel;
+      s.glow = target.glow;
+      s.waveStrength = target.waveStrength;
+      s.opacity = desiredOpacity;
+      this.currentColor.copy(this.targetColor);
+      this.velocities = createZeroVelocities();
     } else {
-      s.opacity = 1;
+      // Resortes críticamente amortiguados (C1) para fusionar pasos discretos de scroll sin rebote
+      const posDist = Math.hypot(target.screenX - s.screenX, target.screenY - s.screenY);
+      const posOmega = 8.4 + THREE.MathUtils.clamp((posDist - 0.16) * 5.5, 0, 3.6);
+      const scaleOmega = 8.0;
+      const rotOmega = 7.6;
+      const modeOmega = 7.2;
+      const colorOmega = 6.5;
+
+      [s.screenX, vel.screenX] = stepSpring(s.screenX, vel.screenX, target.screenX, posOmega, safeDt);
+      [s.screenY, vel.screenY] = stepSpring(s.screenY, vel.screenY, target.screenY, posOmega, safeDt);
+      [s.scale, vel.scale] = stepSpring(s.scale, vel.scale, target.scale, scaleOmega, safeDt);
+      [s.capOpen, vel.capOpen] = stepSpring(s.capOpen, vel.capOpen, target.capOpen, scaleOmega, safeDt);
+      [s.glow, vel.glow] = stepSpring(s.glow, vel.glow, target.glow, scaleOmega, safeDt);
+      [s.rotX, vel.rotX] = stepSpring(s.rotX, vel.rotX, target.rotX, rotOmega, safeDt);
+      [s.rotY, vel.rotY] = stepSpring(s.rotY, vel.rotY, target.rotY, rotOmega, safeDt);
+      [s.rotZ, vel.rotZ] = stepSpring(s.rotZ, vel.rotZ, target.rotZ, rotOmega, safeDt);
+      [s.spinSpeed, vel.spinSpeed] = stepSpring(
+        s.spinSpeed,
+        vel.spinSpeed,
+        target.spinSpeed,
+        modeOmega,
+        safeDt
+      );
+      [s.explode, vel.explode] = stepSpring(s.explode, vel.explode, target.explode, modeOmega, safeDt);
+      [s.agitate, vel.agitate] = stepSpring(s.agitate, vel.agitate, target.agitate, modeOmega, safeDt);
+      [s.showcase, vel.showcase] = stepSpring(
+        s.showcase,
+        vel.showcase,
+        target.showcase,
+        modeOmega,
+        safeDt
+      );
+      [s.heroPose, vel.heroPose] = stepSpring(
+        s.heroPose,
+        vel.heroPose,
+        target.heroPose,
+        modeOmega,
+        safeDt
+      );
+      [s.liquidLevel, vel.liquidLevel] = stepSpring(
+        s.liquidLevel,
+        vel.liquidLevel,
+        target.liquidLevel,
+        modeOmega,
+        safeDt
+      );
+      [s.waveStrength, vel.waveStrength] = stepSpring(
+        s.waveStrength,
+        vel.waveStrength,
+        target.waveStrength,
+        modeOmega,
+        safeDt
+      );
+
+      // En móvil atenúa suavemente solo con opacidad GPU (sin CSS filter:blur que causa parpadeo en WebGL móvil)
+      if (isMobileSlot) {
+        [s.opacity, vel.opacity] = stepSpring(s.opacity, vel.opacity, desiredOpacity, modeOmega, safeDt);
+      } else {
+        s.opacity = 1;
+        vel.opacity = 0;
+      }
+
+      let nextR = this.currentColor.r;
+      let nextG = this.currentColor.g;
+      let nextB = this.currentColor.b;
+      [nextR, vel.colorR] = stepSpring(nextR, vel.colorR, this.targetColor.r, colorOmega, safeDt);
+      [nextG, vel.colorG] = stepSpring(nextG, vel.colorG, this.targetColor.g, colorOmega, safeDt);
+      [nextB, vel.colorB] = stepSpring(nextB, vel.colorB, this.targetColor.b, colorOmega, safeDt);
+      this.currentColor.setRGB(
+        THREE.MathUtils.clamp(nextR, 0, 1),
+        THREE.MathUtils.clamp(nextG, 0, 1),
+        THREE.MathUtils.clamp(nextB, 0, 1)
+      );
     }
 
     if (this.renderer) {
@@ -616,44 +802,38 @@ export class VialEngine {
       }
     }
 
-    const targetPtrX = this.reducedMotion || isCatalog || isMobileSlot ? 0 : this.pointerTargetX;
-    const targetPtrY = this.reducedMotion || isCatalog || isMobileSlot ? 0 : this.pointerTargetY;
-    this.pointerX += (targetPtrX - this.pointerX) * pointerLerp;
-    this.pointerY += (targetPtrY - this.pointerY) * pointerLerp;
-
-    // Interpolación continua y suave en escritorio y móvil (misma física y respuesta)
-    s.screenX += (target.screenX - s.screenX) * posLerp;
-    s.screenY += (target.screenY - s.screenY) * posLerp;
-    s.scale += (target.scale - s.scale) * scaleLerp;
-    s.rotX += (target.rotX - s.rotX) * rotLerp;
-    s.rotY += (target.rotY - s.rotY) * rotLerp;
-    s.rotZ += (target.rotZ - s.rotZ) * rotLerp;
-    s.spinSpeed += (target.spinSpeed - s.spinSpeed) * modeLerp;
-    s.explode += (target.explode - s.explode) * modeLerp;
-    s.agitate += (target.agitate - s.agitate) * modeLerp;
-    s.showcase += (target.showcase - s.showcase) * modeLerp;
-    s.heroPose += (target.heroPose - s.heroPose) * modeLerp;
-    s.capOpen += (target.capOpen - s.capOpen) * scaleLerp;
-    s.liquidLevel += (target.liquidLevel - s.liquidLevel) * modeLerp;
-    s.glow += (target.glow - s.glow) * scaleLerp;
-
-    // Transición continua entre giro libre y alineación frontal (sin cortes ni frenazos al subir)
-    this.holdTimer += dt;
+    // Solver angular continuo de 2do orden entre giro libre y alineación frontal sin saltos en ±π
+    this.holdTimer += safeDt;
     if (!this.reducedMotion) {
+      const twoPi = Math.PI * 2;
       const frontBlend = THREE.MathUtils.clamp(s.heroPose, 0, 1);
-      if (this.holdTimer > 1.2) {
-        s.spinAngle += s.spinSpeed * (1 - frontBlend) * dt;
+      if (frontBlend >= 0.02 && !this.wasAligningFront) {
+        this.lockedFrontAngle =
+          Math.round((s.spinAngle + vel.spinVel * 0.35) / twoPi) * twoPi;
+        this.wasAligningFront = true;
+      } else if (frontBlend < 0.01) {
+        this.wasAligningFront = false;
+        const turns = Math.round(s.spinAngle / twoPi);
+        if (turns !== 0) {
+          s.spinAngle -= turns * twoPi;
+          this.lockedFrontAngle -= turns * twoPi;
+        }
       }
-      if (frontBlend > 0.01) {
-        const twoPi = Math.PI * 2;
-        const nearestFront = Math.round(s.spinAngle / twoPi) * twoPi;
-        const alignLerp = 1 - Math.exp(-(2.5 + frontBlend * 5.5) * dt);
-        s.spinAngle += (nearestFront - s.spinAngle) * alignLerp;
+      const freeVel =
+        this.holdTimer > 1.2
+          ? s.spinSpeed * (1 - frontBlend) * (1 - frontBlend)
+          : 0;
+      const wAlign = frontBlend * frontBlend * 5.2;
+      const damping = 5.0 + 2.0 * wAlign;
+      const subDt = safeDt * 0.5;
+      for (let step = 0; step < 2; step++) {
+        const accel =
+          damping * (freeVel - vel.spinVel) -
+          wAlign * wAlign * (s.spinAngle - this.lockedFrontAngle);
+        vel.spinVel += accel * subDt;
+        s.spinAngle += vel.spinVel * subDt;
       }
     }
-
-    this.targetColor.set(target.liquidColor);
-    this.currentColor.lerp(this.targetColor, colorLerp);
 
     // Convertir coordenadas normalizadas (-1..1) a mundo en z=0
     const visibleHeight =
@@ -914,7 +1094,7 @@ export class VialEngine {
         this.reducedMotion || s.liquidLevel < 0.04
           ? 0
           : THREE.MathUtils.clamp(
-              target.waveStrength + agitate * 0.2 + Math.abs(this.pulseAmount) * 0.5,
+              s.waveStrength + agitate * 0.2 + Math.abs(this.pulseAmount) * 0.5,
               0,
               1
             );

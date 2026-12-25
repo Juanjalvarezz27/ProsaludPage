@@ -62,11 +62,11 @@ export function VialStage() {
       (!status.modelReady && slowNetworkFallback));
 
   const stageClassName = isCatalog
-    ? "fixed inset-0 z-10 pointer-events-none invisible opacity-0"
-    : "fixed inset-0 z-10 pointer-events-none will-change-transform";
+    ? "vial-stage-viewport fixed inset-x-0 top-0 lg:inset-0 z-10 pointer-events-none invisible opacity-0"
+    : "vial-stage-viewport fixed inset-x-0 top-0 lg:inset-0 z-10 pointer-events-none will-change-transform";
 
   return (
-    <div className={stageClassName} aria-hidden="true">
+    <div id="vial-stage-root" className={stageClassName} aria-hidden="true">
       <div
         ref={containerRef}
         className={`h-full w-full transition-opacity duration-500 ${
